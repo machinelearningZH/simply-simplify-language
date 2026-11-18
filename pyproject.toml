@@ -1,11 +1,13 @@
 [project]
 name = "simply-simplify-language"
 version = "1.7.1"
-description = "Use LLMs to simplify your institutional communication."
+description = "Streamlit prototype for simplifying German administrative texts, giving writing feedback, and comparing model outputs."
 authors = [
-  { name = "Amt für Statistik und Daten Kanton Zürich, Team Data", email = "datashop@statistik.zh.ch" },
+    { name = "Amt für Statistik und Daten Kanton Zürich - Team Data", email = "datashop@statistik.zh.ch" },
 ]
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "zix @ git+https://github.com/machinelearningZH/zix_understandability-index@0.2.5",
@@ -17,6 +19,10 @@ dependencies = [
     "streamlit>=1.55.0",
     "openai>=2.29.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/machinelearningZH/simply-simplify-language"
+Issues = "https://github.com/machinelearningZH/simply-simplify-language/issues"
 
 [tool.uv]
 required-version = ">=0.13.6"
