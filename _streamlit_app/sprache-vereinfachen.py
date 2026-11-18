@@ -63,9 +63,7 @@ config = load_config()
 # Create model dictionaries from config
 MODEL_IDS = {model["name"]: model["id"] for model in config["models"]}
 MODEL_NAMES = list(MODEL_IDS.keys())
-MODEL_PARAMETERS = {
-    model["id"]: model_request_parameters(model) for model in config["models"]
-}
+MODEL_PARAMETERS = {model["id"]: model_request_parameters(model) for model in config["models"]}
 
 # Get configuration values from config
 TEMPERATURE = config["api"]["temperature"]
@@ -406,9 +404,7 @@ def render_result(result):
 # Main
 
 if not API_KEYS["OPENROUTER"]:
-    st.error(
-        "OPENROUTER_API_KEY fehlt. Bitte hinterlege den API-Key in _streamlit_app/.env."
-    )
+    st.error("OPENROUTER_API_KEY fehlt. Bitte hinterlege den API-Key in _streamlit_app/.env.")
     st.stop()
 
 project_info = get_project_info()
@@ -518,9 +514,7 @@ start_understandability_loading()
 
 # Derive model_choice and model_id from session state.
 model_choice = (
-    st.session_state.key_model_choice
-    if "key_model_choice" in st.session_state
-    else MODEL_NAMES[0]
+    st.session_state.key_model_choice if "key_model_choice" in st.session_state else MODEL_NAMES[0]
 )
 model_id = MODEL_IDS[model_choice]
 

@@ -60,9 +60,7 @@ def test_classify_understandability_maps_score_to_band(score, expected):
         (0, 0),
     ],
 )
-def test_classify_understandability_rejects_invalid_thresholds(
-    limit_hard, limit_medium
-):
+def test_classify_understandability_rejects_invalid_thresholds(limit_hard, limit_medium):
     with pytest.raises(ValueError, match="limit_medium must be lower than limit_hard"):
         classify_understandability(
             0,
@@ -80,9 +78,7 @@ def test_extract_tagged_response_requires_non_empty_matching_tag():
         extract_tagged_response(response, "leichtesprache")
 
     with pytest.raises(ValueError, match="empty"):
-        extract_tagged_response(
-            "<einfachesprache>   </einfachesprache>", "einfachesprache"
-        )
+        extract_tagged_response("<einfachesprache>   </einfachesprache>", "einfachesprache")
 
 
 def test_temperature_request_parameters_omits_model_default():
@@ -93,9 +89,7 @@ def test_model_request_parameters_preserves_defaults() -> None:
     expected = {"extra_body": {"provider": {"sort": "price"}}}
     assert model_request_parameters({"id": "example/model"}) == expected
     assert (
-        model_request_parameters(
-            {"reasoning_effort": "default", "subprovider": "default"}
-        )
+        model_request_parameters({"reasoning_effort": "default", "subprovider": "default"})
         == expected
     )
 
@@ -287,9 +281,7 @@ def test_condensing_changes_only_leichte_sprache_rewrites(
 ) -> None:
     options = {"analysis": analysis, "leichte_sprache": leichte_sprache}
     complete, system = create_prompt("Quelltext", condense_text=False, **options)
-    condensed, condensed_system = create_prompt(
-        "Quelltext", condense_text=True, **options
-    )
+    condensed, condensed_system = create_prompt("Quelltext", condense_text=True, **options)
     assert condensed_system == system
     if leichte_sprache and not analysis:
         assert "ALLE Informationen" in complete
@@ -302,9 +294,7 @@ def test_condensing_changes_only_leichte_sprache_rewrites(
 
 
 def test_strip_markdown_removes_headers_and_emphasis():
-    text = (
-        "# Titel\n## Untertitel\nDies ist **fett** und *kursiv* und __auch__ und _so_."
-    )
+    text = "# Titel\n## Untertitel\nDies ist **fett** und *kursiv* und __auch__ und _so_."
 
     result = strip_markdown(text)
 
@@ -376,10 +366,7 @@ def test_strip_markdown_keeps_literal_underscores_and_asterisks(text):
 
 
 def test_strip_markdown_keeps_gender_star_inside_emphasis():
-    assert (
-        strip_markdown("**Bürger*innen** und *Kund*innen*")
-        == "Bürger*innen und Kund*innen"
-    )
+    assert strip_markdown("**Bürger*innen** und *Kund*innen*") == "Bürger*innen und Kund*innen"
 
 
 @pytest.mark.parametrize(
@@ -476,9 +463,7 @@ def test_extract_tagged_response_joins_multiple_matches_with_newline():
         "<einfachesprache>Zweiter Teil.</einfachesprache>"
     )
 
-    assert extract_tagged_response(response, "einfachesprache") == (
-        "Erster Teil.\nZweiter Teil."
-    )
+    assert extract_tagged_response(response, "einfachesprache") == ("Erster Teil.\nZweiter Teil.")
 
 
 def test_format_understandability_message_embeds_label_score_and_cefr():
@@ -577,17 +562,13 @@ def test_understandability_background_load_serves_concurrent_callers(
             raise TimeoutError("Test did not release loader")
         return (lambda text: {"Ein Text.": 1.5}[text], lambda score: {1.5: "B1"}[score])
 
-    monkeypatch.setattr(
-        "_streamlit_app.app_core._import_understandability_functions", slow_import
-    )
+    monkeypatch.setattr("_streamlit_app.app_core._import_understandability_functions", slow_import)
     future = start_understandability_loading()
     try:
         assert import_started.wait(timeout=5)
         assert not future.done()
         with ThreadPoolExecutor(max_workers=4) as executor:
-            callers = [
-                executor.submit(start_understandability_loading) for _ in range(4)
-            ]
+            callers = [executor.submit(start_understandability_loading) for _ in range(4)]
             shared = [caller.result(timeout=5) for caller in callers]
         assert all(result is future for result in shared)
     finally:
@@ -605,9 +586,7 @@ def test_understandability_load_failure_reaches_public_callers(
     def fail_import() -> tuple:
         raise RuntimeError("ZIX import failed")
 
-    monkeypatch.setattr(
-        "_streamlit_app.app_core._import_understandability_functions", fail_import
-    )
+    monkeypatch.setattr("_streamlit_app.app_core._import_understandability_functions", fail_import)
     future = start_understandability_loading()
     with pytest.raises(RuntimeError, match="ZIX import failed"):
         future.result(timeout=5)
@@ -680,23 +659,17 @@ def test_configure_event_logger_writes_json_lines_to_relative_file(tmp_path):
 def test_reconfiguring_logging_replaces_destination_and_disabled_logging_stops_writes(
     tmp_path: Path,
 ) -> None:
-    logger = configure_event_logger(
-        {"enabled": True, "filename": "first.log"}, base_dir=tmp_path
-    )
+    logger = configure_event_logger({"enabled": True, "filename": "first.log"}, base_dir=tmp_path)
     write_event_log(logger, {"sequence": 1})
-    logger = configure_event_logger(
-        {"enabled": True, "filename": "second.log"}, base_dir=tmp_path
-    )
+    logger = configure_event_logger({"enabled": True, "filename": "second.log"}, base_dir=tmp_path)
     write_event_log(logger, {"sequence": 2})
     logger = configure_event_logger({})
     write_event_log(logger, {"sequence": 3})
     first = [
-        json.loads(line)["event"]
-        for line in (tmp_path / "first.log").read_text().splitlines()
+        json.loads(line)["event"] for line in (tmp_path / "first.log").read_text().splitlines()
     ]
     second = [
-        json.loads(line)["event"]
-        for line in (tmp_path / "second.log").read_text().splitlines()
+        json.loads(line)["event"] for line in (tmp_path / "second.log").read_text().splitlines()
     ]
     assert first == [{"sequence": 1}]
     assert second == [{"sequence": 2}]
@@ -721,13 +694,8 @@ def test_one_click_preserves_each_text_and_its_own_score() -> None:
         cefr_fn=cefr,
     )
     assert success is True
-    assert (
-        "Model A (Verständlichkeit: 2, Niveau etwa B1) -----\n\nErster Text." in output
-    )
-    assert (
-        "Model B (Verständlichkeit: -3, Niveau etwa C1) -----\n\nZweiter Text."
-        in output
-    )
+    assert "Model A (Verständlichkeit: 2, Niveau etwa B1) -----\n\nErster Text." in output
+    assert "Model B (Verständlichkeit: -3, Niveau etwa C1) -----\n\nZweiter Text." in output
     assert "Fehlgeschlagen: Model C, Model D" in output
     assert "private failure details" not in output
 
@@ -745,10 +713,7 @@ def test_one_click_preserves_unscorable_output_and_other_model_results() -> None
     )
 
     assert success is True
-    assert (
-        "Ergebnis von Unscorable (Verständlichkeit: nicht verfügbar) -----\n\n12345"
-        in output
-    )
+    assert "Ergebnis von Unscorable (Verständlichkeit: nicht verfügbar) -----\n\n12345" in output
     assert "Scored (Verständlichkeit: 2, Niveau etwa B1) -----\n\nEin Text." in output
     assert "Fehlgeschlagen: Failed" in output
     assert "private failure details" not in output

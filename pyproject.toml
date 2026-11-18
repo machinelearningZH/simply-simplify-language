@@ -8,7 +8,7 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "zix @ git+https://github.com/machinelearningZH/zix_understandability-index",
+    "zix @ git+https://github.com/machinelearningZH/zix_understandability-index@47c65d01e432aef9d0af36f382aafa390cf89336",
     "de-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl",
     "pyarrow>=22.0.0",
     "python-docx>=1.2.0",
@@ -19,6 +19,7 @@ dependencies = [
 ]
 
 [tool.uv]
+required-version = ">=0.13.6"
 exclude-newer = "7 days"
 
 [tool.ruff.lint]
@@ -26,6 +27,7 @@ select = ["B", "E", "F", "I", "RUF", "UP"]
 ignore = ["E402", "E501"]
 
 [tool.ruff]
+line-length = 100
 extend-exclude = ["mutants"]
 
 [tool.pytest.ini_options]

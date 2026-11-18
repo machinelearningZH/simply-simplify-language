@@ -163,19 +163,13 @@ def model_request_parameters(model: dict[str, object]) -> dict[str, object]:
         "xhigh",
         "max",
     }:
-        raise ValueError(
-            "model.reasoning_effort must be a supported effort or 'default'"
-        )
+        raise ValueError("model.reasoning_effort must be a supported effort or 'default'")
     provider = model.get("subprovider", "default")
     providers = (
-        []
-        if provider == "default"
-        else ([provider] if isinstance(provider, str) else provider)
+        [] if provider == "default" else ([provider] if isinstance(provider, str) else provider)
     )
     if not isinstance(providers, list) or (provider != "default" and not providers):
-        raise ValueError(
-            "model.subprovider must be 'default', a slug, or a non-empty list"
-        )
+        raise ValueError("model.subprovider must be 'default', a slug, or a non-empty list")
     for slug in providers:
         if (
             not isinstance(slug, str)
@@ -224,9 +218,7 @@ def format_understandability_message(
 
 
 def extract_tagged_response(response: str, tag: str) -> str:
-    result = re.findall(
-        rf"<{re.escape(tag)}>(.*?)</{re.escape(tag)}>", response, re.DOTALL
-    )
+    result = re.findall(rf"<{re.escape(tag)}>(.*?)</{re.escape(tag)}>", response, re.DOTALL)
     extracted = "\n".join(result).strip()
     if not result:
         raise ValueError(f"Model response did not contain expected <{tag}> tags")
@@ -252,9 +244,7 @@ def create_prompt(
             system = SYSTEM_MESSAGE_ES
     elif leichte_sprache:
         completeness = REWRITE_CONDENSED if condense_text else REWRITE_COMPLETE
-        final_prompt = TEMPLATE_LS.format(
-            rules=RULES_LS, completeness=completeness, prompt=text
-        )
+        final_prompt = TEMPLATE_LS.format(rules=RULES_LS, completeness=completeness, prompt=text)
         system = SYSTEM_MESSAGE_LS
     else:
         final_prompt = TEMPLATE_ES.format(
@@ -305,13 +295,8 @@ def format_one_click_results(
             if score is None:
                 rating = "Verständlichkeit: nicht verfügbar"
             else:
-                rating = (
-                    f"Verständlichkeit: {rounded_score(score)}, "
-                    f"Niveau etwa {cefr_fn(score)}"
-                )
-            response_texts.append(
-                f"\n----- Ergebnis von {name} ({rating}) -----\n\n{response}"
-            )
+                rating = f"Verständlichkeit: {rounded_score(score)}, Niveau etwa {cefr_fn(score)}"
+            response_texts.append(f"\n----- Ergebnis von {name} ({rating}) -----\n\n{response}")
         else:
             failed_models.append(name)
 
@@ -322,9 +307,7 @@ def format_one_click_results(
             "Für diese Modelle konnte kein Ergebnis erstellt werden."
         )
 
-    if not any(
-        success and response.strip() for success, response in responses.values()
-    ):
+    if not any(success and response.strip() for success, response in responses.values()):
         return False, "\n\n\n".join(response_texts) or "Es ist ein Fehler aufgetreten."
 
     return True, "\n\n\n".join(response_texts)
@@ -373,9 +356,7 @@ class JSONFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
-def configure_event_logger(
-    logging_config: dict, *, base_dir: Path = APP_DIR
-) -> logging.Logger:
+def configure_event_logger(logging_config: dict, *, base_dir: Path = APP_DIR) -> logging.Logger:
     logger = logging.getLogger("simply_simplify_language.events")
 
     for handler in logger.handlers[:]:

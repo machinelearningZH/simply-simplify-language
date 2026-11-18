@@ -54,9 +54,7 @@ def test_simplification_routes_request_and_preserves_result_on_rerun(
     assert not test_app.exception
     assert requests == []
     test_app.text_area(key="key_textinput").input("Der Ausgangstext.")
-    next(
-        button for button in test_app.button if button.label == "Vereinfachen"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Vereinfachen").click().run()
     assert not test_app.exception
     assert len(requests) == 1
     request = requests[0]
@@ -86,9 +84,7 @@ def test_invalid_model_output_shows_error_without_success_result(
     responses[0] = response
     test_app.run()
     test_app.text_area(key="key_textinput").input("Ausgangstext")
-    next(
-        button for button in test_app.button if button.label == "Vereinfachen"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Vereinfachen").click().run()
     assert not test_app.exception
     assert len(requests) == 1
     assert any("Fehler bei der Abfrage" in error.value for error in test_app.error)
@@ -100,9 +96,7 @@ def test_empty_input_prevents_model_request(app: tuple, text: str) -> None:
     test_app, requests, _ = app
     test_app.run()
     test_app.text_area(key="key_textinput").input(text)
-    next(
-        button for button in test_app.button if button.label == "Vereinfachen"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Vereinfachen").click().run()
     assert not test_app.exception
     assert [error.value for error in test_app.error] == ["Bitte gib einen Text ein."]
     assert requests == []
@@ -130,16 +124,12 @@ def test_analysis_uses_selected_model_routing_and_language(app: tuple) -> None:
     test_app.run()
     config = app_core.load_yaml_config(app_core.repo_path("config.yaml"))
     selected = next(
-        model
-        for model in config["models"]
-        if isinstance(model.get("subprovider"), list)
+        model for model in config["models"] if isinstance(model.get("subprovider"), list)
     )
     test_app.radio[0].set_value(selected["name"])
     test_app.toggle[0].set_value(True).run()
     test_app.text_area(key="key_textinput").input("Ein Satz.")
-    next(
-        button for button in test_app.button if button.label == "Analysieren"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Analysieren").click().run()
     assert not test_app.exception
     assert len(requests) == 1
     request = requests[0]
@@ -170,9 +160,7 @@ def test_switching_models_preserves_selection_and_avoids_recomputing_last_result
     monkeypatch.setattr(app_core, "get_zix", counting_zix)
     test_app.run()
     test_app.text_area(key="key_textinput").input("Der Ausgangstext.")
-    next(
-        button for button in test_app.button if button.label == "Vereinfachen"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Vereinfachen").click().run()
     assert not test_app.exception
     assert len(zix_calls) == 2  # source + initial target
 
@@ -188,9 +176,7 @@ def test_switching_models_preserves_selection_and_avoids_recomputing_last_result
     assert not test_app.exception
     assert len(zix_calls) == 2
 
-    next(
-        button for button in test_app.button if button.label == "Vereinfachen"
-    ).click().run()
+    next(button for button in test_app.button if button.label == "Vereinfachen").click().run()
     assert not test_app.exception
     assert len(requests) == 2
     assert requests[1]["model"] == second_model["id"]

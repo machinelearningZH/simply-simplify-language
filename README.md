@@ -50,8 +50,8 @@ These tools support clearer German-language communication in the Canton of Züri
 
 ### Running Locally
 
-From the repository root, use [uv](https://docs.astral.sh/uv/), Make and Python
-3.12 or 3.13. The package requires Python 3.12 or newer.
+From the repository root, use [uv](https://docs.astral.sh/uv/) 0.13.6 or newer
+and Make. uv selects Python 3.12 by default.
 
 ```bash
 make sync

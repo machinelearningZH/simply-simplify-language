@@ -14,9 +14,7 @@ import yaml
 from _streamlit_app import app_core
 
 
-@pytest.mark.parametrize(
-    "effort", ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
-)
+@pytest.mark.parametrize("effort", ["none", "minimal", "low", "medium", "high", "xhigh", "max"])
 def test_reasoning_without_provider_requires_parameter_support(effort: str) -> None:
     assert app_core.model_request_parameters({"reasoning_effort": effort}) == {
         "extra_body": {
@@ -72,9 +70,9 @@ def test_yaml_parse_failure_does_not_hide_error_or_hold_file(tmp_path: Path) -> 
 
 
 def test_project_info_default_and_missing_file() -> None:
-    assert app_core.load_project_info() == app_core.app_path(
-        "utils_expander.md"
-    ).read_text(encoding="utf-8")
+    assert app_core.load_project_info() == app_core.app_path("utils_expander.md").read_text(
+        encoding="utf-8"
+    )
     with pytest.raises(FileNotFoundError):
         app_core.load_project_info(app_core.app_path("missing-info.md"))
 
@@ -155,10 +153,7 @@ def test_logger_defaults_then_absolute_path_and_level_filtering(
     assert json.loads((tmp_path / "app.log").read_text(encoding="utf-8"))["event"] == {
         "sequence": 1
     }
-    entries = [
-        json.loads(line)
-        for line in destination.read_text(encoding="utf-8").splitlines()
-    ]
+    entries = [json.loads(line) for line in destination.read_text(encoding="utf-8").splitlines()]
     assert len(entries) == 1
     assert entries[0]["message"] == "Grüezi Zürich"
     assert entries[0]["level"] == "WARNING"
@@ -204,9 +199,7 @@ def test_background_loading_does_not_prevent_process_exit(
     # Record the loader call in this process: mutmut's stats plugin is not
     # initialized in a standalone interpreter. Actual mutant IDs are forwarded.
     monkeypatch.setattr(app_core, "_understandability_future", None)
-    monkeypatch.setattr(
-        app_core, "_import_understandability_functions", lambda: (str, str)
-    )
+    monkeypatch.setattr(app_core, "_import_understandability_functions", lambda: (str, str))
     app_core.start_understandability_loading().result(timeout=2)
     child_env = os.environ.copy()
     if child_env.get("MUTANT_UNDER_TEST") == "stats":

@@ -41,8 +41,8 @@ software built from this template.
 
 ## Python and commands
 
-- Preserve `pyproject.toml`'s supported Python range (currently 3.13 and 3.14), `src/ai_project_template/`,
-  and the `tests/unit/` and `tests/integration/` layout.
+- Preserve the supported Python range declared in `pyproject.toml` and the existing source and
+  test layouts.
 - Use `uv` exclusively. Set up with `uv sync --locked` and run tools through `uv run <command>`.
   Never invoke `python`, `pip`, `pytest`, or `ruff` directly. After approved dependency/lock changes,
   run `uv sync`. Preserve `[tool.uv] exclude-newer = "7 days"`.

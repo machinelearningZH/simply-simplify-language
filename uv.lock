@@ -6,10 +6,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
@@ -2335,7 +2335,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "streamlit", specifier = ">=1.55.0" },
-    { name = "zix", git = "https://github.com/machinelearningZH/zix_understandability-index" },
+    { name = "zix", git = "https://github.com/machinelearningZH/zix_understandability-index?rev=47c65d01e432aef9d0af36f382aafa390cf89336" },
 ]
 
 [package.metadata.requires-dev]
@@ -3080,7 +3080,7 @@ wheels = [
 [[package]]
 name = "zix"
 version = "0.2.5"
-source = { git = "https://github.com/machinelearningZH/zix_understandability-index#47c65d01e432aef9d0af36f382aafa390cf89336" }
+source = { git = "https://github.com/machinelearningZH/zix_understandability-index?rev=47c65d01e432aef9d0af36f382aafa390cf89336#47c65d01e432aef9d0af36f382aafa390cf89336" }
 dependencies = [
     { name = "de-core-news-sm" },
     { name = "numpy" },

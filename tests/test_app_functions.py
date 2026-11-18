@@ -36,9 +36,7 @@ def app_module(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType]:
     monkeypatch.setenv("OPENROUTER_API_KEY", "offline-test-key")
     monkeypatch.setattr("dotenv.load_dotenv", lambda *args, **kwargs: None)
     monkeypatch.setattr(app_core, "start_understandability_loading", lambda: None)
-    monkeypatch.setattr(
-        app_core, "get_zix", lambda text: {"Source": -1.6, "Result": 1.4}[text]
-    )
+    monkeypatch.setattr(app_core, "get_zix", lambda text: {"Source": -1.6, "Result": 1.4}[text])
     monkeypatch.setattr(app_core, "get_cefr", lambda score: {1.4: "B1"}[score])
     name = "_streamlit_app.sprache-vereinfachen"
     monkeypatch.delitem(sys.modules, name, raising=False)
@@ -61,9 +59,7 @@ def test_invoke_model_sends_full_request_and_returns_clean_first_choice(
         return_value=SimpleNamespace(
             choices=[
                 SimpleNamespace(
-                    message=SimpleNamespace(
-                        content=f"  <{tag}># Titel\n**Result**</{tag}>  "
-                    )
+                    message=SimpleNamespace(content=f"  <{tag}># Titel\n**Result**</{tag}>  ")
                 ),
                 SimpleNamespace(message=SimpleNamespace(content="wrong choice")),
             ]
@@ -72,9 +68,7 @@ def test_invoke_model_sends_full_request_and_returns_clean_first_choice(
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
-        lambda: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=complete))
-        ),
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
     monkeypatch.setattr(app_module, "leichte_sprache", easy)
     monkeypatch.setattr(app_module, "condense_text", True)
@@ -127,9 +121,7 @@ def test_invoke_model_invalid_response_returns_generic_failure(
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
-        lambda: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=complete))
-        ),
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
     model = next(iter(app_module.MODEL_PARAMETERS))
     assert app_module.invoke_model("Source", model) == (
@@ -151,17 +143,13 @@ def test_provider_timeout_is_caught_at_client_boundary(
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
-        lambda: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=complete))
-        ),
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
-    assert app_module.invoke_model(
-        "Source", next(iter(app_module.MODEL_PARAMETERS))
-    ) == (False, "Model response could not be created.")
-    assert any(
-        record.exc_info and record.exc_info[0] is TimeoutError
-        for record in caplog.records
+    assert app_module.invoke_model("Source", next(iter(app_module.MODEL_PARAMETERS))) == (
+        False,
+        "Model response could not be created.",
     )
+    assert any(record.exc_info and record.exc_info[0] is TimeoutError for record in caplog.records)
 
 
 @pytest.mark.parametrize("easy", [False, True])
@@ -182,9 +170,7 @@ def test_one_click_uses_source_for_each_model_and_reports_partial_failure(
     def complete(text: str, model: str, analysis: bool = False) -> tuple[bool, str]:
         assert text == "Source"
         assert analysis is False
-        return {"offline/a": (True, "Result"), "offline/b": (False, "private details")}[
-            model
-        ]
+        return {"offline/a": (True, "Result"), "offline/b": (False, "private details")}[model]
 
     monkeypatch.setattr(app_module, "invoke_model", complete)
     monkeypatch.setattr(app_module, "get_cefr", lambda score: "B1")
@@ -198,9 +184,7 @@ def test_one_click_uses_source_for_each_model_and_reports_partial_failure(
 def test_sample_text_callback_sets_input(app_module: ModuleType) -> None:
     app_module.enter_sample_text()
     assert app_module.st.session_state.key_textinput == app_module.SAMPLE_TEXT
-    assert app_module.st.session_state.key_textinput.startswith(
-        "Als Vernehmlassungsverfahren"
-    )
+    assert app_module.st.session_state.key_textinput.startswith("Als Vernehmlassungsverfahren")
 
 
 def test_project_info_places_image_between_markdown_sections(
@@ -251,9 +235,7 @@ def test_download_contains_original_output_and_mode_metadata(
     kwargs = app_module.st.download_button.call_args.kwargs
     assert kwargs["mime"] == app_module.DOWNLOAD_MIME_TYPE
     assert kwargs["file_name"] == (
-        app_module.ANALYSIS_FILENAME
-        if result.analysis
-        else app_module.DEFAULT_OUTPUT_FILENAME
+        app_module.ANALYSIS_FILENAME if result.analysis else app_module.DEFAULT_OUTPUT_FILENAME
     )
     assert (
         kwargs["label"]
@@ -279,9 +261,7 @@ def test_download_contains_original_output_and_mode_metadata(
         for run in paragraph.runs:
             assert run.font.name == app_module.FONT_WORDDOC
             assert run.font.size == Pt(
-                app_module.FONT_SIZE_HEADING
-                if index in {0, 2}
-                else app_module.FONT_SIZE_PARAGRAPH
+                app_module.FONT_SIZE_HEADING if index in {0, 2} else app_module.FONT_SIZE_PARAGRAPH
             )
     section = document.sections[0]
     # Word stores page dimensions in twips, so allow that quantization.
@@ -370,9 +350,7 @@ def test_log_event_writes_only_metadata_to_configured_logger(
     app_module: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     destination = tmp_path / "events.log"
-    logger = app_core.configure_event_logger(
-        {"enabled": True, "filename": str(destination)}
-    )
+    logger = app_core.configure_event_logger({"enabled": True, "filename": str(destination)})
     monkeypatch.setattr(app_module, "EVENT_LOGGER", logger)
     clock = Mock()
     clock.now.return_value = datetime(2026, 1, 2, 3, 4, 5)
@@ -414,9 +392,7 @@ def test_invoke_model_defaults_to_simplification(
         return_value=SimpleNamespace(
             choices=[
                 SimpleNamespace(
-                    message=SimpleNamespace(
-                        content="<einfachesprache>Result</einfachesprache>"
-                    )
+                    message=SimpleNamespace(content="<einfachesprache>Result</einfachesprache>")
                 )
             ]
         )
@@ -424,13 +400,12 @@ def test_invoke_model_defaults_to_simplification(
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
-        lambda: SimpleNamespace(
-            chat=SimpleNamespace(completions=SimpleNamespace(create=complete))
-        ),
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
-    assert app_module.invoke_model(
-        "Source", next(iter(app_module.MODEL_PARAMETERS))
-    ) == (True, "Result")
+    assert app_module.invoke_model("Source", next(iter(app_module.MODEL_PARAMETERS))) == (
+        True,
+        "Result",
+    )
     prompt = complete.call_args.kwargs["messages"][1]["content"]
     assert "Satz für Satz" not in prompt
     assert "ALLE Informationen" in prompt
@@ -464,9 +439,7 @@ def test_one_click_starts_every_model_before_waiting_for_results(
     with ThreadPoolExecutor(max_workers=1) as caller:
         result = caller.submit(app_module.get_one_click_results)
         try:
-            assert all_started.wait(2), (
-                "A configured model was queued behind another request"
-            )
+            assert all_started.wait(2), "A configured model was queued behind another request"
         finally:
             release.set()
         success, output = result.result(timeout=5)
