@@ -51,7 +51,7 @@ These tools support clearer German-language communication in the Canton of Züri
 ### Running Locally
 
 From the repository root, use [uv](https://docs.astral.sh/uv/), Make and Python
-3.12 or 3.13. CI tests both versions. The package requires Python 3.12 or newer.
+3.12 or 3.13. The package requires Python 3.12 or newer.
 
 ```bash
 make sync
@@ -193,7 +193,11 @@ for the isolated test setup.
 
 Install repository hooks with `make install` (dependency sync plus pre-commit and pre-push hooks). `make check` checks formatting, lint, and tests without modifying files. `make pre-commit` runs configured pre-commit hooks and may change files; pre-push also runs tests and container validation. Container validation skips the build locally if Docker is unavailable; CI requires it.
 
-CI runs pre-commit, tests on Python 3.12/3.13, a full Git-history secret scan, and a container build, health check, and vulnerability scan. The health check tests Streamlit's HTTP endpoint without an API key; it does not validate model calls or ZIX scoring.
+CI runs pre-commit checks and offline tests on Python 3.13. On pull requests and pushes to
+`main`, it scans the new commits for secrets. Pushes to `main` and manual CI runs also test
+Python 3.12 and build, health-check, and scan the container for vulnerabilities. The health check
+queries Streamlit's HTTP endpoint without an API key. A separate workflow scans the full Git
+history weekly and on demand.
 
 Run `make help` for available commands. See [NOTES.md](NOTES.md) for engineering constraints.
 
@@ -205,7 +209,7 @@ Run `make help` for available commands. See [NOTES.md](NOTES.md) for engineering
 - `_streamlit_app/utils_expander.md`: German project information displayed in the app.
 - `config.yaml`: models, API limits, UI settings, document formatting, score thresholds, and logging.
 - `tests/test_app_core.py`: deterministic core tests; no live-provider or scoring-calibration tests.
-- `Dockerfile`, `scripts/validate-container.sh`, `.github/workflows/ci.yaml`: container and CI setup.
+- `Dockerfile`, `scripts/validate-container.sh`, `.github/workflows/ci.yml`: container and CI setup.
 
 ## License
 

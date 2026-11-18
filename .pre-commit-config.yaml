@@ -40,7 +40,9 @@ repos:
       - id: gitleaks
         alias: gitleaks-history
         name: Detect secrets in Git history
-        entry: gitleaks git --redact --verbose
+        entry: >-
+          bash -c 'gitleaks git --redact=100 --verbose --log-opts="${GITLEAKS_LOG_OPTS:-}"'
+        always_run: true
         stages: [manual]
 
   - repo: local

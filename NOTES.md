@@ -2,8 +2,8 @@
 
 ## CI and packaging
 
-- Match the pre-commit interpreter `python3.13` in CI. The application matrix
-  tests 3.12 and 3.13, and Docker uses 3.12.
+- Match the pre-commit interpreter `python3.13` in CI. The compatibility job on
+  `main` tests Python 3.12, which Docker also uses.
 - The scanner fails on fixable HIGH and CRITICAL vulnerabilities. When the slim
   base image lags Debian security updates, upgrade the affected packages in the
   runtime stage and validate the rebuilt image.

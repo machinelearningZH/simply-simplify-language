@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,86 +14,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pre-commit:
-    name: Pre-commit
+  quality:
+    name: Quality
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: "0.13.5"
-          python-version: "3.13"
-          enable-cache: true
-
-      - name: Install project
-        run: uv sync --locked --all-groups
-
-      - name: Run pre-commit
-        run: uv run pre-commit run --all-files
-
-  tests:
-    name: Tests (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.12", "3.13"]
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: "0.13.5"
-          python-version: ${{ matrix.python-version }}
-          enable-cache: true
-
-      - name: Install project
-        run: uv sync --locked --all-groups
-
-      - name: Run tests
-        run: uv run pytest -q
-
-  secret-history:
-    name: Secret history
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
-    steps:
-      - name: Checkout complete history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          version: "0.13.5"
+          version: "0.13.9"
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Scan new commits for secrets
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          revision_range=HEAD
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            revision_range="${BASE_SHA}..HEAD"
+          else
+            echo "::notice::Base commit unavailable. Scanning all commits reachable from HEAD."
+          fi
+          GITLEAKS_LOG_OPTS="--diff-merges=first-parent ${revision_range}" \
+            uv run --no-sync pre-commit run gitleaks-history --hook-stage manual --all-files
+
+      - name: Run pre-commit checks
+        env:
+          SKIP: gitleaks
+        run: uv run --no-sync pre-commit run --all-files
+
+      - name: Run tests
+        run: uv run --no-sync pytest -q
+
+  compatibility:
+    name: Tests (Python 3.12)
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
           python-version: "3.12"
           enable-cache: true
 
-      - name: Install project
-        run: uv sync --locked --all-groups
-
-      - name: Scan Git history
-        run: uv run pre-commit run gitleaks-history --hook-stage manual --all-files
+      - name: Run tests
+        run: uv run --locked pytest -q
 
   container:
     name: Container
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Validate and build container
         run: bash scripts/validate-container.sh
