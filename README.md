@@ -1,16 +1,24 @@
 # Simply simplify language
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
+[![Version 1.7.1](https://img.shields.io/badge/version-1.7.1-green.svg)](pyproject.toml)
+
 Rewrite German administrative texts in Einfache Sprache or Leichte Sprache,
 get sentence-by-sentence writing feedback, and compare drafts from multiple
 models. The Canton of Zurich developed this Streamlit prototype.
 
-![GitHub License](https://img.shields.io/github/license/machinelearningZH/simply-simplify-language)
-[![PyPI - Python](https://img.shields.io/badge/python-v3.12+-blue.svg)](https://github.com/machinelearningZH/simply-simplify-language)
-[![GitHub Stars](https://img.shields.io/github/stars/machinelearningZH/simply-simplify-language.svg)](https://github.com/machinelearningZH/simply-simplify-language/stargazers)
-[![GitHub Issues](https://img.shields.io/github/issues/machinelearningZH/simply-simplify-language.svg)](https://github.com/machinelearningZH/simply-simplify-language/issues)
-[![GitHub Issues](https://img.shields.io/github/issues-pr/machinelearningZH/simply-simplify-language.svg)](https://img.shields.io/github/issues-pr/machinelearningZH/simply-simplify-language)
-[![Current Version](https://img.shields.io/badge/version-1.7.1-green.svg)](https://github.com/machinelearningZH/simply-simplify-language)
-<a href="https://github.com/astral-sh/ruff"><img alt="linting - Ruff" class="off-glb" loading="lazy" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json"></a>
+## KlartextZH toolchain
+
+These tools support clearer German-language communication in the Canton of Zürich.
+
+- [klartextzh-rules](https://github.com/machinelearningZH/klartextzh-rules) maintains Zürich language rules and exports prompts.
+- [klartextzh-finetuning](https://github.com/machinelearningZH/klartextzh-finetuning) trains and evaluates models for text simplification.
+- [klartextzh-app](https://github.com/machinelearningZH/klartextzh-app) simplifies, corrects, summarizes, and translates text in the browser.
+- [klartextzh-rules-checker](https://github.com/machinelearningZH/klartextzh-rules-checker) flags passages for review against the language rules.
+- [zix_understandability-index](https://github.com/machinelearningZH/zix_understandability-index) estimates German text readability.
+- [klartextzh-editor](https://github.com/machinelearningZH/klartextzh-editor) combines document editing and AI-assisted rewriting with the rules checker and ZIX.
+- [simply-simplify-language](https://github.com/machinelearningZH/simply-simplify-language) is the earlier Streamlit pilot for rewriting and comparing model outputs.
 
 <details>
 
