@@ -2335,7 +2335,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "streamlit", specifier = ">=1.55.0" },
-    { name = "zix", git = "https://github.com/machinelearningZH/zix_understandability-index?rev=47c65d01e432aef9d0af36f382aafa390cf89336" },
+    { name = "zix", git = "https://github.com/machinelearningZH/zix_understandability-index?rev=0.2.5" },
 ]
 
 [package.metadata.requires-dev]
@@ -3080,7 +3080,7 @@ wheels = [
 [[package]]
 name = "zix"
 version = "0.2.5"
-source = { git = "https://github.com/machinelearningZH/zix_understandability-index?rev=47c65d01e432aef9d0af36f382aafa390cf89336#47c65d01e432aef9d0af36f382aafa390cf89336" }
+source = { git = "https://github.com/machinelearningZH/zix_understandability-index?rev=0.2.5#2404daf01e35abb613feac4f653f2eb0ae2e54d8" }
 dependencies = [
     { name = "de-core-news-sm" },
     { name = "numpy" },

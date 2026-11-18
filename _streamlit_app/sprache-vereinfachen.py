@@ -1,10 +1,6 @@
 # ---------------------------------------------------------------
 # Imports
 
-import streamlit as st
-
-st.set_page_config(layout="wide")
-
 import io
 import logging
 import os
@@ -12,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+import streamlit as st
 from app_core import (
     APP_DIR,
     ResultState,
@@ -38,6 +35,8 @@ from app_core import (
 )
 from dotenv import load_dotenv
 from utils_prompts import SAMPLE_TEXT
+
+st.set_page_config(layout="wide")
 
 # ---------------------------------------------------------------
 # Constants
