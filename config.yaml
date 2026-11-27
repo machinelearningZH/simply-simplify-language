@@ -25,12 +25,16 @@ models:
     id: "openai/gpt-6.1-terra"
     reasoning_effort: "default"
     subprovider: ["openai/flex", "openai"]
-  - name: "GPT-6.1 Sol"
-    id: "openai/gpt-6.1-sol"
+  - name: "GPT-6.2 Sol"
+    id: "openai/gpt-6.2-sol"
     reasoning_effort: "medium"
-    subprovider: ["openai/flex", "openai"]
+    subprovider: "openai"
   - name: "Gemini 4 Carbon"
     id: "google/gemini-4-carbon"
+    reasoning_effort: "low"
+    subprovider: ["google-ai-studio/flex", "google-vertex/global"]
+  - name: "Gemini 4 Neon"
+    id: "google/gemini-4-neon"
     reasoning_effort: "low"
     subprovider: ["google-ai-studio/flex", "google-vertex/global"]
   - name: "Gemini 4 Hydrogen"
