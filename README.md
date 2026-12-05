@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
-[![Version 1.7.1](https://img.shields.io/badge/version-1.7.1-green.svg)](pyproject.toml)
+[![Version 1.8.0](https://img.shields.io/badge/version-1.8.0-green.svg)](pyproject.toml)
 
 Rewrite German administrative texts in Einfache Sprache or Leichte Sprache,
 get sentence-by-sentence writing feedback, and compare drafts from multiple
