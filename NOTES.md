@@ -34,8 +34,13 @@
   exercise function mutants. Keep AppTest for UI flows and mock OpenAI and ZIX at
   their boundaries. Disable dotenv loading, clear resource caches and restore
   event logging in test fixtures.
+- Use synthetic model settings to test request routing independently of the
+  deployed roster. Check visible results after reruns and parse DOCX downloads
+  for content and model attribution. Check event logging through its JSON files.
 - After changing tests, use explicit function globs with `uv run mutmut run`
   (or quote `'*'` for all functions) to avoid reusing cached mutation results.
+  Use a fresh generated `mutants/` directory after deleting test files. Mutmut
+  copies the current suite over that directory and leaves obsolete copies behind.
 - The loader shutdown test uses `uv run --active --offline --no-sync` so the
   child inherits the test environment in the copied workspace. Pass actual
   mutant IDs to the child and clear the `stats` sentinel, which requires

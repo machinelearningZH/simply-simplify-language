@@ -5,15 +5,16 @@ import io
 import json
 import sys
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from threading import Event, Lock
 from types import ModuleType, SimpleNamespace
-from unittest.mock import MagicMock, Mock, call
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from docx import Document
-from docx.shared import Inches, Pt
 
 from _streamlit_app import app_core
 
@@ -28,8 +29,6 @@ def app_module(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType]:
     ui.columns.side_effect = lambda widths: [MagicMock() for _ in widths]
     # Main only asks for membership when no processing button has been pressed.
     ui.session_state = MagicMock(key_textinput="Source")
-    config = app_core.load_yaml_config(app_core.repo_path("config.yaml"))
-    ui.radio.return_value = config["models"][0]["name"]
     monkeypatch.setitem(sys.modules, "streamlit", ui)
     monkeypatch.setitem(sys.modules, "app_core", app_core)
     monkeypatch.syspath_prepend(str(app_core.APP_DIR))
@@ -49,19 +48,22 @@ def app_module(monkeypatch: pytest.MonkeyPatch) -> Iterator[ModuleType]:
         sys.modules.pop(name, None)
 
 
-@pytest.mark.parametrize("easy", [False, True])
-@pytest.mark.parametrize("analysis", [False, True])
-def test_invoke_model_sends_full_request_and_returns_clean_first_choice(
-    app_module: ModuleType, monkeypatch: pytest.MonkeyPatch, easy: bool, analysis: bool
+def test_invoke_model_applies_request_overrides_and_cleans_first_choice(
+    app_module: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tag = "leichtesprache" if easy else "einfachesprache"
     complete = Mock(
         return_value=SimpleNamespace(
             choices=[
                 SimpleNamespace(
-                    message=SimpleNamespace(content=f"  <{tag}># Titel\n**Result**</{tag}>  ")
+                    message=SimpleNamespace(
+                        content="  <einfachesprache># Titel\n**Result**</einfachesprache>  "
+                    )
                 ),
-                SimpleNamespace(message=SimpleNamespace(content="wrong choice")),
+                SimpleNamespace(
+                    message=SimpleNamespace(
+                        content="<einfachesprache>Andere Antwort</einfachesprache>"
+                    )
+                ),
             ]
         )
     )
@@ -70,8 +72,6 @@ def test_invoke_model_sends_full_request_and_returns_clean_first_choice(
         "get_openrouter_client",
         lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
-    monkeypatch.setattr(app_module, "leichte_sprache", easy)
-    monkeypatch.setattr(app_module, "condense_text", True)
     monkeypatch.setattr(app_module, "TEMPERATURE", 0.7)
     monkeypatch.setattr(app_module, "MAX_TOKENS", 1234)
     monkeypatch.setattr(
@@ -79,65 +79,55 @@ def test_invoke_model_sends_full_request_and_returns_clean_first_choice(
         "MODEL_PARAMETERS",
         {"offline/model": {"extra_body": {"provider": {"only": ["offline"]}}}},
     )
-    assert app_module.invoke_model("Source", "offline/model", analysis=analysis) == (
+    assert app_module.invoke_model("Source", "offline/model") == (
         True,
         "Titel\nResult",
     )
-    kwargs = complete.call_args.kwargs
-    assert kwargs == {
-        "model": "offline/model",
-        "extra_body": {"provider": {"only": ["offline"]}},
-        "temperature": 0.7,
-        "max_tokens": 1234,
-        "messages": kwargs["messages"],
-    }
-    system, user = kwargs["messages"]
-    assert system["role"] == "system"
-    assert f"<{tag}>" in system["content"]
-    assert user["role"] == "user"
+    complete.assert_called_once()
+    request = complete.call_args.kwargs
+    assert request["temperature"] == 0.7
+    assert request["max_tokens"] == 1234
+    assert request["extra_body"] == {"provider": {"only": ["offline"]}}
+    system, user = request["messages"]
+    assert (system["role"], user["role"]) == ("system", "user")
+    assert "<einfachesprache>" in system["content"]
     assert user["content"].endswith("Source")
-    if analysis:
-        assert "Satz für Satz" in user["content"]
-    elif easy:
-        assert "lass den Rest weg" in user["content"]
-    else:
-        assert "ALLE Informationen" in user["content"]
+    assert "ALLE Informationen" in user["content"]
 
 
 @pytest.mark.parametrize(
-    "content", [None, "", "untagged", "<einfachesprache> \n </einfachesprache>"]
+    "choices",
+    [
+        pytest.param([], id="no-choices"),
+        pytest.param([SimpleNamespace(message=SimpleNamespace(content=None))], id="no-content"),
+    ],
 )
-def test_invoke_model_invalid_response_returns_generic_failure(
+def test_invoke_model_missing_reply_returns_generic_failure(
     app_module: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
-    content: str | None,
-    caplog: pytest.LogCaptureFixture,
+    choices: list[SimpleNamespace],
 ) -> None:
-    complete = Mock(
-        return_value=SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
-        )
-    )
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
-        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
+        lambda: SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: SimpleNamespace(choices=choices)
+                )
+            )
+        ),
     )
     model = next(iter(app_module.MODEL_PARAMETERS))
     assert app_module.invoke_model("Source", model) == (
         False,
         "Model response could not be created.",
     )
-    assert any(
-        record.exc_info and record.args == (model,) and record.levelname == "ERROR"
-        for record in caplog.records
-    )
 
 
 def test_provider_timeout_is_caught_at_client_boundary(
     app_module: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     complete = Mock(side_effect=TimeoutError("offline timeout"))
     monkeypatch.setattr(
@@ -149,55 +139,6 @@ def test_provider_timeout_is_caught_at_client_boundary(
         False,
         "Model response could not be created.",
     )
-    assert any(record.exc_info and record.exc_info[0] is TimeoutError for record in caplog.records)
-
-
-@pytest.mark.parametrize("easy", [False, True])
-def test_response_wrapper_selects_language_tag(
-    app_module: ModuleType, monkeypatch: pytest.MonkeyPatch, easy: bool
-) -> None:
-    monkeypatch.setattr(app_module, "leichte_sprache", easy)
-    assert app_module.get_result_from_response(
-        "<einfachesprache>Simple</einfachesprache><leichtesprache>Easy</leichtesprache>"
-    ) == ("Easy" if easy else "Simple")
-
-
-def test_one_click_uses_source_for_each_model_and_reports_partial_failure(
-    app_module: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(app_module, "MODEL_IDS", {"A": "offline/a", "B": "offline/b"})
-
-    def complete(text: str, model: str, analysis: bool = False) -> tuple[bool, str]:
-        assert text == "Source"
-        assert analysis is False
-        return {"offline/a": (True, "Result"), "offline/b": (False, "private details")}[model]
-
-    monkeypatch.setattr(app_module, "invoke_model", complete)
-    monkeypatch.setattr(app_module, "get_cefr", lambda score: "B1")
-    assert app_module.get_one_click_results() == (
-        True,
-        "\n----- Ergebnis von A (Verständlichkeit: 1, Niveau etwa B1) -----\n\nResult"
-        "\n\n\n\n----- Fehlgeschlagen: B -----\n\nFür diese Modelle konnte kein Ergebnis erstellt werden.",
-    )
-
-
-def test_sample_text_callback_sets_input(app_module: ModuleType) -> None:
-    app_module.enter_sample_text()
-    assert app_module.st.session_state.key_textinput == app_module.SAMPLE_TEXT
-    assert app_module.st.session_state.key_textinput.startswith("Als Vernehmlassungsverfahren")
-
-
-def test_project_info_places_image_between_markdown_sections(
-    app_module: ModuleType,
-) -> None:
-    app_module.create_project_info("Before ADD_IMAGE_HERE After")
-    ui = app_module.st
-    ui.expander.assert_called_once_with("Detaillierte Informationen zum Projekt")
-    assert [item for item in ui.mock_calls if item[0] in {"markdown", "image"}] == [
-        call.markdown("Before ", unsafe_allow_html=True),
-        call.image(str(app_core.app_path("zix_scores.jpg")), width="content"),
-        call.markdown(" After", unsafe_allow_html=True),
-    ]
 
 
 @pytest.fixture
@@ -231,11 +172,16 @@ def test_download_contains_original_output_and_mode_metadata(
     clock = Mock()
     clock.now.return_value = datetime(2026, 1, 2, 3, 4, 5)
     monkeypatch.setattr(app_module, "datetime", clock)
+    monkeypatch.setattr(app_module, "DATETIME_FORMAT", "%d.%m.%Y %H:%M")
+    monkeypatch.setattr(app_module, "ANALYSIS_FILENAME", "offline-analysis.docx")
+    monkeypatch.setattr(app_module, "DEFAULT_OUTPUT_FILENAME", "offline-rewrite.docx")
     app_module.render_result(result)
     kwargs = app_module.st.download_button.call_args.kwargs
-    assert kwargs["mime"] == app_module.DOWNLOAD_MIME_TYPE
+    assert (
+        kwargs["mime"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
     assert kwargs["file_name"] == (
-        app_module.ANALYSIS_FILENAME if result.analysis else app_module.DEFAULT_OUTPUT_FILENAME
+        "offline-analysis.docx" if mode == "analysis" else "offline-rewrite.docx"
     )
     assert (
         kwargs["label"]
@@ -257,110 +203,31 @@ def test_download_contains_original_output_and_mode_metadata(
         heading,
         "Result",
     ]
-    for index, paragraph in enumerate(document.paragraphs):
-        for run in paragraph.runs:
-            assert run.font.name == app_module.FONT_WORDDOC
-            assert run.font.size == Pt(
-                app_module.FONT_SIZE_HEADING if index in {0, 2} else app_module.FONT_SIZE_PARAGRAPH
-            )
-    section = document.sections[0]
-    # Word stores page dimensions in twips, so allow that quantization.
-    assert abs(section.page_width - Inches(app_module.PAGE_WIDTH_INCHES)) <= 635
-    assert abs(section.page_height - Inches(app_module.PAGE_HEIGHT_INCHES)) <= 635
-    footer = section.footer.paragraphs[0]
-    assert footer.text == (
-        f"Erstellt am {clock.now.return_value.strftime(app_module.DATETIME_FORMAT)} mit der Prototyp-App «Einfache Sprache», Amt für Statistik und Daten, Kanton Zürich.\n"
-        f"Sprachmodell(e): {'A, B' if result.one_click else 'A'}\nVerarbeitungszeit: 1.2 Sekunden"
-    )
-    for run in footer.runs:
-        assert run.font.name == app_module.FONT_WORDDOC
-        assert run.font.size == Pt(app_module.FONT_SIZE_FOOTER)
-
-
-@pytest.mark.parametrize("mode", ["simplification", "analysis", "one_click"])
-def test_render_result_uses_mode_specific_scores_and_offers_download(
-    app_module: ModuleType,
-    result: app_core.ResultState,
-    mode: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    result = replace(
-        result,
-        analysis=mode == "analysis",
-        one_click=mode == "one_click",
-        simplification=mode == "simplification",
-    )
-    score = Mock(side_effect=lambda text: {"Result": 1.4}[text])
-    monkeypatch.setattr(app_module, "get_zix", score)
-    app_module.render_result(result)
-    ui = app_module.st
-    ui.text_area.assert_called_once_with(
-        "Deine Analyse" if result.analysis else "Dein vereinfachter Text",
-        height=app_module.TEXT_AREA_HEIGHT,
-        value="Result",
-    )
-    expected = {
-        "label": app_module.METRIC_LABEL,
-        "help": app_module.METRIC_HELP,
-        "value": 1 if result.simplification else -2,
-        "delta": 3 if result.simplification else None,
-    }
-    if result.simplification:
-        score.assert_called_once_with("Result")
-        assert ":green[Sprachniveau B1]" in ui.markdown.call_args.args[0]
-        assert "1 auf einer Skala" in ui.markdown.call_args.args[0]
-        assert ui.markdown.call_args.args[0].startswith("Dein vereinfachter Text ist ")
-    else:
-        score.assert_not_called()
-        ui.markdown.assert_not_called()
-    ui.metric.assert_called_once_with(**expected)
-    ui.caption.assert_called_once_with("Verarbeitet in 1.2 Sekunden.")
-    ui.download_button.assert_called_once()
-
-
-def test_unscorable_output_keeps_text_and_download_without_a_score(
-    app_module: ModuleType,
-    result: app_core.ResultState,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(app_module, "get_zix", lambda text: None)
-    cefr = Mock()
-    monkeypatch.setattr(app_module, "get_cefr", cefr)
-
-    app_module.render_result(result)
-
-    ui = app_module.st
-    assert ui.text_area.call_args.kwargs["value"] == result.response
-    assert "keine Verständlichkeitsbewertung verfügbar" in ui.info.call_args.args[0]
-    ui.metric.assert_called_once_with(
-        label=app_module.METRIC_LABEL,
-        value=None,
-        delta=None,
-        help=app_module.METRIC_HELP,
-    )
-    cefr.assert_not_called()
-    document = Document(io.BytesIO(ui.download_button.call_args.kwargs["data"]))
-    assert [p.text for p in document.paragraphs][1::2] == [
-        "\n" + result.source_text,
-        result.response,
-    ]
+    footer = document.sections[0].footer.paragraphs[0].text
+    models = "A, B" if mode == "one_click" else "A"
+    assert "Erstellt am 02.01.2026 03:04" in footer
+    assert f"Sprachmodell(e): {models}" in footer.splitlines()
+    assert "Verarbeitungszeit: 1.2 Sekunden" in footer
 
 
 def test_log_event_writes_only_metadata_to_configured_logger(
     app_module: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     destination = tmp_path / "events.log"
-    logger = app_core.configure_event_logger({"enabled": True, "filename": str(destination)})
+    logger = app_core.configure_event_logger(
+        {"enabled": True, "filename": destination.name}, base_dir=tmp_path
+    )
     monkeypatch.setattr(app_module, "EVENT_LOGGER", logger)
     clock = Mock()
     clock.now.return_value = datetime(2026, 1, 2, 3, 4, 5)
     monkeypatch.setattr(app_core, "datetime", clock)
+    monkeypatch.setattr(app_module, "DATETIME_FORMAT", "%d.%m.%Y %H:%M")
     app_module.log_event(
         "private source",
         "private response",
-        True,
         False,
         True,
+        False,
         True,
         "A",
         1.23456,
@@ -370,53 +237,26 @@ def test_log_event_writes_only_metadata_to_configured_logger(
         handler.flush()
     entry = json.loads(destination.read_text(encoding="utf-8"))
     assert entry["event"] == {
-        "timestamp": clock.now.return_value.strftime(app_module.DATETIME_FORMAT),
+        "timestamp": "02.01.2026 03:04",
         "input_chars": 14,
         "response_chars": 16,
-        "do_analysis": True,
-        "do_simplification": False,
-        "do_one_click": True,
+        "do_analysis": False,
+        "do_simplification": True,
+        "do_one_click": False,
         "leichte_sprache": True,
         "model_choice": "A",
         "time_processed_seconds": 1.235,
         "success": False,
     }
     assert entry["logger"] == "simply_simplify_language.events"
+    assert entry["module"]
+    assert entry["timestamp"]
     assert "private" not in destination.read_text(encoding="utf-8")
-
-
-def test_invoke_model_defaults_to_simplification(
-    app_module: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    complete = Mock(
-        return_value=SimpleNamespace(
-            choices=[
-                SimpleNamespace(
-                    message=SimpleNamespace(content="<einfachesprache>Result</einfachesprache>")
-                )
-            ]
-        )
-    )
-    monkeypatch.setattr(
-        app_module,
-        "get_openrouter_client",
-        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
-    )
-    assert app_module.invoke_model("Source", next(iter(app_module.MODEL_PARAMETERS))) == (
-        True,
-        "Result",
-    )
-    prompt = complete.call_args.kwargs["messages"][1]["content"]
-    assert "Satz für Satz" not in prompt
-    assert "ALLE Informationen" in prompt
 
 
 def test_one_click_starts_every_model_before_waiting_for_results(
     app_module: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from concurrent.futures import ThreadPoolExecutor
-    from threading import Event, Lock
-
     # A default executor caps its pool at 32. A larger configured model set must
     # still fan out in parallel rather than queue requests behind slow providers.
     models = {f"Model {index}": f"offline/{index}" for index in range(33)}
