@@ -30,9 +30,13 @@ RUN apt-get update \
         libmount1 \
         libpcre2-8-0 \
         libsmartcols1 \
+        libssl3t64 \
         libuuid1 \
+        libzstd1 \
         login \
         mount \
+        openssl \
+        openssl-provider-legacy \
         util-linux \
         zlib1g \
     && rm -rf /var/lib/apt/lists/*
