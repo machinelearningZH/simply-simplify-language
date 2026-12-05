@@ -231,7 +231,7 @@ def test_download_contains_original_output_and_mode_metadata(
     clock = Mock()
     clock.now.return_value = datetime(2026, 1, 2, 3, 4, 5)
     monkeypatch.setattr(app_module, "datetime", clock)
-    app_module.create_download_link(result)
+    app_module.render_result(result)
     kwargs = app_module.st.download_button.call_args.kwargs
     assert kwargs["mime"] == app_module.DOWNLOAD_MIME_TYPE
     assert kwargs["file_name"] == (
@@ -303,9 +303,9 @@ def test_render_result_uses_mode_specific_scores_and_offers_download(
         "label": app_module.METRIC_LABEL,
         "help": app_module.METRIC_HELP,
         "value": 1 if result.simplification else -2,
+        "delta": 3 if result.simplification else None,
     }
     if result.simplification:
-        expected["delta"] = 3
         score.assert_called_once_with("Result")
         assert ":green[Sprachniveau B1]" in ui.markdown.call_args.args[0]
         assert "1 auf einer Skala" in ui.markdown.call_args.args[0]

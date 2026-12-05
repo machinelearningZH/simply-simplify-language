@@ -45,9 +45,7 @@ load_dotenv(app_path(".env"))
 
 logger = logging.getLogger(__name__)
 
-API_KEYS = {
-    "OPENROUTER": os.getenv("OPENROUTER_API_KEY"),
-}
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 
 @st.cache_resource
@@ -122,14 +120,14 @@ def get_result_from_response(response):
 @st.cache_resource
 def get_openrouter_client():
     """Create the API client only when the user submits a model request."""
-    if not API_KEYS["OPENROUTER"]:
+    if not OPENROUTER_API_KEY:
         raise ValueError("OPENROUTER_API_KEY is not set")
 
     from openai import OpenAI
 
     return OpenAI(
         base_url=API_BASE_URL,
-        api_key=API_KEYS["OPENROUTER"],
+        api_key=OPENROUTER_API_KEY,
         timeout=API_TIMEOUT_SECONDS,
         max_retries=API_MAX_RETRIES,
     )
@@ -164,10 +162,7 @@ def invoke_model(
         if content is None:
             raise ValueError("No content received from API")
 
-        message = content.strip()
-        message = get_result_from_response(message)
-        message = strip_markdown(message)
-        return True, message
+        return True, strip_markdown(get_result_from_response(content))
     except Exception:
         logger.exception("Model invocation failed for model_id=%s", model_id)
         return False, "Model response could not be created."
@@ -250,11 +245,8 @@ def build_download_document(result):
     return io_stream.getvalue()
 
 
-def create_download_link(result, document_bytes=None):
+def create_download_link(result: ResultState, document_bytes: bytes) -> None:
     """Render a download button for the generated Word document."""
-    if document_bytes is None:
-        document_bytes = build_download_document(result)
-
     file_name = DEFAULT_OUTPUT_FILENAME
 
     if result.one_click:
@@ -320,13 +312,7 @@ def get_cached_result_artifacts(result):
     return cache
 
 
-def render_download_and_caption(result, document_bytes=None):
-    """Render the download button and processing-time caption for a result."""
-    create_download_link(result, document_bytes=document_bytes)
-    st.caption(f"Verarbeitet in {result.time_processed:.1f} Sekunden.")
-
-
-def render_result(result):
+def render_result(result: ResultState) -> None:
     """Render the latest generated result from session state."""
     text = "Dein vereinfachter Text"
     if result.analysis:
@@ -342,27 +328,17 @@ def render_result(result):
             value=result.response,
         )
 
-        # One-click aggregates several models into one text. A single
-        # understandability score for the concatenated output is not meaningful
-        # (per-model scores are shown inline instead), so we show the source
-        # score and offer the download.
-        if result.one_click:
-            with placeholder_analysis.container():
-                st.metric(
-                    label=METRIC_LABEL,
-                    value=rounded_score(result.score_source),
-                    help=METRIC_HELP,
-                )
-                render_download_and_caption(result, document_bytes=document_bytes)
-        elif result.simplification:
+        delta = None
+        if result.simplification and not result.one_click:
             score_target = artifacts["score_target"]
-            score_target_rounded = None
+            metric_value = None
             if score_target is None:
                 st.info(
                     "Für den vereinfachten Text ist keine Verständlichkeitsbewertung verfügbar."
                 )
             else:
-                score_target_rounded = rounded_score(score_target)
+                metric_value = rounded_score(score_target)
+                delta = rounded_score(score_target - result.score_source)
                 cefr_target = artifacts["cefr_target"]
                 target_classification = classify_understandability(
                     score_target,
@@ -372,37 +348,25 @@ def render_result(result):
                 st.markdown(
                     format_understandability_message(
                         "vereinfachter Text",
-                        score_target_rounded,
+                        metric_value,
                         cefr_target,
                         target_classification,
                     )
                 )
-            with placeholder_analysis.container():
-                st.metric(
-                    label=METRIC_LABEL,
-                    value=score_target_rounded,
-                    delta=(
-                        rounded_score(score_target - result.score_source)
-                        if score_target is not None
-                        else None
-                    ),
-                    help=METRIC_HELP,
-                )
-                render_download_and_caption(result, document_bytes=document_bytes)
         else:
-            with placeholder_analysis.container():
-                st.metric(
-                    label=METRIC_LABEL,
-                    value=rounded_score(result.score_source),
-                    help=METRIC_HELP,
-                )
-                render_download_and_caption(result, document_bytes=document_bytes)
+            # One-Klick already includes each model's score in the result text.
+            metric_value = rounded_score(result.score_source)
+
+        with placeholder_analysis.container():
+            st.metric(label=METRIC_LABEL, value=metric_value, delta=delta, help=METRIC_HELP)
+            create_download_link(result, document_bytes)
+            st.caption(f"Verarbeitet in {result.time_processed:.1f} Sekunden.")
 
 
 # ---------------------------------------------------------------
 # Main
 
-if not API_KEYS["OPENROUTER"]:
+if not OPENROUTER_API_KEY:
     st.error("OPENROUTER_API_KEY fehlt. Bitte hinterlege den API-Key in _streamlit_app/.env.")
     st.stop()
 

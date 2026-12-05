@@ -10,32 +10,10 @@ from threading import Lock, Thread
 
 import yaml
 
-try:  # Flat import when run by Streamlit (app dir is on sys.path).
-    from utils_prompts import (
-        REWRITE_COMPLETE,
-        REWRITE_CONDENSED,
-        RULES_ES,
-        RULES_LS,
-        SYSTEM_MESSAGE_ES,
-        SYSTEM_MESSAGE_LS,
-        TEMPLATE_ANALYSIS_ES,
-        TEMPLATE_ANALYSIS_LS,
-        TEMPLATE_ES,
-        TEMPLATE_LS,
-    )
-except ImportError:  # Package import (e.g. in tests).
-    from _streamlit_app.utils_prompts import (
-        REWRITE_COMPLETE,
-        REWRITE_CONDENSED,
-        RULES_ES,
-        RULES_LS,
-        SYSTEM_MESSAGE_ES,
-        SYSTEM_MESSAGE_LS,
-        TEMPLATE_ANALYSIS_ES,
-        TEMPLATE_ANALYSIS_LS,
-        TEMPLATE_ES,
-        TEMPLATE_LS,
-    )
+if __package__:
+    from . import utils_prompts
+else:  # Streamlit puts the app directory on sys.path.
+    import utils_prompts
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parent
@@ -235,23 +213,26 @@ def create_prompt(
     condense_text: bool,
 ) -> tuple[str, str]:
     """Create the user prompt and system message according to the app settings."""
-    if analysis:
-        if leichte_sprache:
-            final_prompt = TEMPLATE_ANALYSIS_LS.format(rules=RULES_LS, prompt=text)
-            system = SYSTEM_MESSAGE_LS
-        else:
-            final_prompt = TEMPLATE_ANALYSIS_ES.format(rules=RULES_ES, prompt=text)
-            system = SYSTEM_MESSAGE_ES
-    elif leichte_sprache:
-        completeness = REWRITE_CONDENSED if condense_text else REWRITE_COMPLETE
-        final_prompt = TEMPLATE_LS.format(rules=RULES_LS, completeness=completeness, prompt=text)
-        system = SYSTEM_MESSAGE_LS
+    if leichte_sprache:
+        rules = utils_prompts.RULES_LS
+        system = utils_prompts.SYSTEM_MESSAGE_LS
+        analysis_template = utils_prompts.TEMPLATE_ANALYSIS_LS
+        rewrite_template = utils_prompts.TEMPLATE_LS
     else:
-        final_prompt = TEMPLATE_ES.format(
-            rules=RULES_ES, completeness=REWRITE_COMPLETE, prompt=text
-        )
-        system = SYSTEM_MESSAGE_ES
-    return final_prompt, system
+        rules = utils_prompts.RULES_ES
+        system = utils_prompts.SYSTEM_MESSAGE_ES
+        analysis_template = utils_prompts.TEMPLATE_ANALYSIS_ES
+        rewrite_template = utils_prompts.TEMPLATE_ES
+
+    if analysis:
+        return analysis_template.format(rules=rules, prompt=text), system
+
+    completeness = (
+        utils_prompts.REWRITE_CONDENSED
+        if leichte_sprache and condense_text
+        else utils_prompts.REWRITE_COMPLETE
+    )
+    return rewrite_template.format(rules=rules, completeness=completeness, prompt=text), system
 
 
 def strip_markdown(text: str) -> str:
@@ -276,8 +257,7 @@ def strip_markdown(text: str) -> str:
 
 
 def rounded_score(score: float) -> int:
-    # Adding 0 avoids displaying negative zero after rounding.
-    return int(round(score, 0) + 0)
+    return int(round(score, 0))
 
 
 def format_one_click_results(
@@ -300,6 +280,7 @@ def format_one_click_results(
         else:
             failed_models.append(name)
 
+    has_results = bool(response_texts)
     if failed_models:
         response_texts.append(
             "\n----- Fehlgeschlagen: "
@@ -307,10 +288,7 @@ def format_one_click_results(
             "Für diese Modelle konnte kein Ergebnis erstellt werden."
         )
 
-    if not any(success and response.strip() for success, response in responses.values()):
-        return False, "\n\n\n".join(response_texts) or "Es ist ein Fehler aufgetreten."
-
-    return True, "\n\n\n".join(response_texts)
+    return has_results, "\n\n\n".join(response_texts) or "Es ist ein Fehler aufgetreten."
 
 
 def build_log_payload(
@@ -382,6 +360,4 @@ def configure_event_logger(logging_config: dict, *, base_dir: Path = APP_DIR) ->
 
 
 def write_event_log(logger: logging.Logger, payload: dict[str, object]) -> None:
-    if logger.disabled:
-        return
     logger.info("model_request", extra={"event": payload})

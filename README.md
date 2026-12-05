@@ -8,18 +8,6 @@ Rewrite German administrative texts in Einfache Sprache or Leichte Sprache,
 get sentence-by-sentence writing feedback, and compare drafts from multiple
 models. The Canton of Zurich developed this Streamlit prototype.
 
-## KlartextZH toolchain
-
-These tools support clearer German-language communication in the Canton of Zürich.
-
-- [klartextzh-rules](https://github.com/machinelearningZH/klartextzh-rules) maintains Zürich language rules and exports prompts.
-- [klartextzh-finetuning](https://github.com/machinelearningZH/klartextzh-finetuning) trains and evaluates models for text simplification.
-- [klartextzh-app](https://github.com/machinelearningZH/klartextzh-app) simplifies, corrects, summarizes, and translates text in the browser.
-- [klartextzh-rules-checker](https://github.com/machinelearningZH/klartextzh-rules-checker) flags passages for review against the language rules.
-- [klartextzh-editor](https://github.com/machinelearningZH/klartextzh-editor) combines document editing and AI-assisted rewriting with the rules checker and ZIX.
-- [simply-simplify-language](https://github.com/machinelearningZH/simply-simplify-language) is the earlier Streamlit pilot for rewriting and comparing model outputs.
-- [zix_understandability-index](https://github.com/machinelearningZH/zix_understandability-index) estimates German text readability.
-
 <details>
 
 <summary>Contents</summary>
