@@ -11,7 +11,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "zix @ git+https://github.com/machinelearningZH/zix_understandability-index@0.2.5",
+    # Required by zix at runtime; if missing, zix invokes pip, which the Docker runtime removes.
     "de-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/de_core_news_sm-3.8.0/de_core_news_sm-3.8.0-py3-none-any.whl",
+    # Required at runtime by zix/streamlit for Parquet data loading.
     "pyarrow>=22.0.0",
     "python-docx>=1.2.0",
     "python-dotenv>=1.2.1",
@@ -29,22 +31,59 @@ required-version = ">=0.13.6"
 exclude-newer = "7 days"
 
 [tool.ruff.lint]
-select = ["B", "E4", "E7", "E9", "F", "I", "UP"]
+select = [
+    "ANN",
+    "ARG",
+    "B",
+    "BLE",
+    "E4",
+    "E7",
+    "E9",
+    "F",
+    "I",
+    "PT",
+    "PTH",
+    "S",
+    "SIM115",
+    "TRY",
+    "UP",
+]
+ignore = ["TRY003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG001", "ARG005", "S101"]
 
 [tool.ruff]
 line-length = 100
 extend-exclude = ["mutants"]
 
+[tool.ty.environment]
+root = [".", "_streamlit_app"]
+
+[tool.ty.src]
+exclude = ["mutants"]
+
+[tool.deptry]
+extend_exclude = ["mutants"]
+known_first_party = ["_streamlit_app", "app_core", "utils_prompts"]
+
+[tool.deptry.per_rule_ignores]
+# Loaded dynamically at runtime by zix/streamlit rather than imported directly in app code.
+DEP002 = ["de-core-news-sm", "pyarrow"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
 
 [dependency-groups]
 dev = [
+    "deptry>=0.25.1",
     "mutmut>=3.8.0",
     "pre-commit>=4.2.0",
     "pytest>=9.0.3",
     "ruff>=0.15.12",
+    "ty>=0.0.112",
 ]
 
 [tool.mutmut]

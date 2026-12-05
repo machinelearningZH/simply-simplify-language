@@ -3,6 +3,7 @@ default_language_version:
 
 default_install_hook_types:
   - pre-commit
+  - commit-msg
   - pre-push
 
 repos:
@@ -21,19 +22,33 @@ repos:
         language: system
         types_or: [python, pyi, jupyter]
         require_serial: true
+      - id: ty
+        name: ty-typecheck
+        entry: uv run --no-sync ty check
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi]
+      - id: deptry
+        name: deptry
+        entry: uv run --no-sync deptry .
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|_streamlit_app/.*\.py|tests/.*\.py)$
 
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
     hooks:
       - id: check-yaml
       - id: check-json
+      - id: check-added-large-files
       - id: detect-private-key
       - id: end-of-file-fixer
-        exclude: ^\.agents/
       - id: trailing-whitespace
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: mixed-line-ending
+      # - id: no-commit-to-branch
+      #   args: [--branch, main]
 
   - repo: https://github.com/abravalheri/validate-pyproject
     rev: 78f5e0f104cfa803d0597eaa924b4de3becd3e3e # v0.24.1
@@ -60,6 +75,15 @@ repos:
         language: system
         pass_filenames: false
         files: ^pyproject\.toml$
+      - id: conventional-commit-msg
+        name: conventional-commit-msg
+        entry: >-
+          uv run --no-sync python -c "import pathlib, re, sys;
+          lines = [line for line in pathlib.Path(sys.argv[1]).read_text(encoding='utf-8').splitlines() if line.strip() and not line.startswith('#')];
+          msg = lines[0] if lines else '';
+          sys.exit(0 if re.match(r'^(feat|fix|docs|refactor|test|chore|ci|build|perf|style|revert)(\([^)]+\))?!?: .+|^(Merge |Revert )', msg) else 'Commit message must follow Conventional Commits (e.g. feat: ..., fix(scope): ...)')"
+        language: system
+        stages: [commit-msg]
       - id: pytest
         name: pytest
         entry: uv run pytest -q

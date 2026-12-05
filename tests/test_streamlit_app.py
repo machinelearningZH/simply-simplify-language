@@ -289,6 +289,7 @@ def test_one_click_keeps_successful_drafts_when_a_provider_fails(
         for call in app.complete.call_args_list
     )
     output = ui.text_area[1].value
+    assert output is not None
     assert "Erstes Modell (Verständlichkeit: 0, Niveau etwa B1) -----\n\nErster Entwurf." in output
     assert (
         "Zweites Modell (Verständlichkeit: 2, Niveau etwa B1) -----\n\nZweiter Entwurf." in output

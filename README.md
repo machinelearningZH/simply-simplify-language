@@ -8,25 +8,6 @@ Rewrite German administrative texts in Einfache Sprache or Leichte Sprache,
 get sentence-by-sentence writing feedback, and compare drafts from multiple
 models. The Canton of Zurich developed this Streamlit prototype.
 
-<details>
-
-<summary>Contents</summary>
-
-- [Usage](#usage)
-- [Project information](#project-information)
-  - [What does the app do?](#what-does-the-app-do)
-  - [What does it cost?](#what-does-it-cost)
-  - [Our language guidelines](#our-language-guidelines)
-  - [How does the understandability score work?](#how-does-the-understandability-score-work)
-  - [What does the score mean?](#what-does-the-score-mean)
-- [Project team](#project-team)
-- [Feedback and contributing](#feedback-and-contributing)
-- [License](#license)
-- [Miscellaneous](#miscellaneous)
-- [Disclaimer](#disclaimer)
-
-</details>
-
 ![Streamlit app with source text, a generated draft and a readability score](_imgs/app_ui.png)
 
 > [!IMPORTANT]
@@ -39,8 +20,7 @@ models. The Canton of Zurich developed this Streamlit prototype.
 
 ### Running locally
 
-From the repository root, use [uv](https://docs.astral.sh/uv/) 0.13.6 or newer
-and Make (`uv` selects Python 3.12 by default).
+From the repository root, using [uv](https://docs.astral.sh/uv/) and Make:
 
 ```bash
 make sync
@@ -67,66 +47,37 @@ make docker-build
 make docker-run
 ```
 
-Open <http://localhost:8080>. Docker loads `_streamlit_app/.env` at startup and
-excludes it from image builds.
+Open <http://localhost:8080>.
 
 ### Remote deployment
 
 Use the local or Docker setup on a remote server behind HTTPS and access
 controls. In a Codespace, use the local setup and forward port 8501.
 
-### Configuring models
+### Configuration and data handling
 
-Edit `config.yaml` to change the available models:
-
-- `name`: Display name in the app.
-- `id`: OpenRouter model ID (e.g., `anthropic/claude-opus-5.5`,
-  `openai/gpt-6.2-sol`).
-- `reasoning_effort`: Optional reasoning level (`default`, `none`, `minimal`,
-  `low`, `medium`, `high`, `xhigh`, `max`). `default` leaves it to the model.
-- `subprovider`: Optional provider name or list (e.g., `"openai"` or
-  `["openai/flex", "openai"]`); `default` allows any provider. OpenRouter picks
-  the lowest-priced provider and falls back only within your list. Setting
-  `subprovider` or `reasoning_effort` limits routing to providers that support
-  those options. Repository tests do not verify live provider support.
-
-Model names and IDs must be unique, and changes apply to all modes after
-restarting the app. See OpenRouter's [models](https://openrouter.ai/models),
+Models, routing (`reasoning_effort`, `subprovider`), API limits, UI thresholds,
+and optional logging are configured in [`config.yaml`](config.yaml) (restart the
+app after changes). See OpenRouter's [models](https://openrouter.ai/models),
 [provider selection](https://openrouter.ai/docs/guides/routing/provider-selection),
 and [reasoning](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)
-docs.
-
-Other defaults in `config.yaml`: 10,000-character input limit, 120-second
-timeout, up to two retries, 8,192-token response limit, and
-`api.temperature: "default"` (set a decimal such as `0.3` to override).
-
-### Data handling
+docs. Repository tests do not verify live provider support.
 
 Input text and the latest result stay only in the current browser session, and
-Word downloads are created in memory.
-
-Optional event logging records text lengths, selected model, runtime, mode, and
-success status. Set `logging.enabled: true` in `config.yaml` to write JSON lines
-to `_streamlit_app/app.log` (or set `logging.filename`). One-Click logs the
-model selected in the UI.
-
-Failed model calls still write full error traces to standard logs even when
-event logging is off; provider errors can include submitted text. See
-[PLAN.md](PLAN.md) for the planned fix.
+Word downloads are created in memory. Optional metadata-only event logging can
+be enabled in [`config.yaml`](config.yaml); provider error logs record only
+error type, model ID, and HTTP status.
 
 ## Project information
 
 ### What does the app do?
 
-- **Vereinfachen**: rewrites text using the chosen language level and model.
+- **Vereinfachen**: rewrites text in Einfache Sprache or Leichte Sprache.
 - **Analysieren**: gives sentence-by-sentence feedback on the source text.
-- **One-Klick**: runs every configured model at once, shows each draft with its
-  score when available, lists failed models, and shows an error if all fail.
+- **One-Klick**: runs every configured model in parallel and scores each draft.
 
-The app defaults to Einfache Sprache. Turning on Leichte Sprache adds a condense
-option (on by default). You can download source text and results as a Word
-document. Prompts use Swiss Standard German, and `ß` is replaced with `ss` in
-results.
+You can download the source text and result as a Word document. Prompts target
+Swiss Standard German.
 
 ### What does it cost?
 
@@ -145,33 +96,14 @@ these Canton of Zurich guidelines:
 - [Language guidelines Leichte Sprache](https://www.zh.ch/de/webangebote-entwickeln-und-gestalten/inhalt/barrierefreiheit/regeln-fuer-leichte-sprache.html)
 - [Guidelines Strassenverkehrsamt](https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/politik-staat/teilhabe/erfolgsbeispiele-teilhabe/Sprachleitfaden_Strassenverkehrsamt_Maerz_2022.pdf)
 
-### How does the understandability score work?
+### Understandability score
 
 The [`zix`](https://github.com/machinelearningZH/zix_understandability-index)
-package (pinned in `pyproject.toml` and `uv.lock`) scores understandability from
--10 to +10 and estimates the CEFR language level (A1 to C2). It loads in the
-background after the page opens so startup stays fast.
-
-ZIX combines sentence length, the RIX readability index, common words, and
-A1/A2/B1 vocabulary overlap. Use scores and CEFR estimates as review aids only;
-check facts and language rules separately.
-
-### What does the score mean?
-
-Using configurable thresholds in `config.yaml`, the app classifies the exact
-(unrounded) score as:
-
-- Below -2: hard to understand (`schwer verständlich`)
-- From -2 to below 0: moderately understandable (`nur mässig verständlich`)
-- 0 and above: understandable (`gut verständlich`)
-
-Displayed numbers are rounded, while categories and CEFR estimates use the exact
-score. Single simplification shows the output score and change from the source;
-analysis shows the source score; One-Click shows each draft's score inline and
-the source score in the score panel.
-
-Unscorable source text is rejected before calling a model. An unscorable draft
-remains visible and downloadable, with its score marked unavailable.
+package scores understandability from -10 to +10 (combining sentence length,
+RIX readability, common words, and A1/A2/B1 vocabulary overlap) and estimates
+the CEFR level (A1 to C2). Classification thresholds live in
+[`config.yaml`](config.yaml). Use scores and CEFR estimates as review aids
+only; check facts and language rules separately.
 
 ![Illustration of the ZIX score and estimated CEFR levels](_imgs/zix_scores.jpg)
 
@@ -194,28 +126,12 @@ Special thanks to [**Government Councillor Jacqueline Fehr**](https://www.zh.ch/
 We welcome feedback and contributions! [Email us](mailto:datashop@statistik.zh.ch)
 or open an issue or pull request.
 
-Run `make install` to install dependencies and Git hooks, and run the full local
-quality check before submitting changes:
-
 ```bash
-make check
+make install   # Install dependencies and Git hooks
+make check     # Run formatting, lint, type, dependency, and test checks
+make mutate    # Run mutation tests (set MUTATE_PATTERN to scope)
+make help      # List all targets
 ```
-
-`make check` checks [`ruff`](https://docs.astral.sh/ruff/) formatting, lint, and
-tests without changing files. `make pre-commit` runs commit hooks on all files
-and may edit them. Pre-push hooks also run tests and container validation
-(skipping the Docker build locally if Docker is unavailable; CI requires it).
-Run `make help` for all commands.
-
-Run mutation tests with `uv run mutmut run` and check survivors with
-`uv run mutmut results` (see [NOTES.md](NOTES.md#offline-and-mutation-tests)).
-
-CI runs pre-commit checks and offline tests on Python 3.13 for pull requests,
-pushes to `main`, and manual runs, and scans new commits for secrets on pull
-requests and pushes to `main`. Pushes to `main` and manual runs also test Python
-3.12 and build, health-check (without an API key), and vulnerability-scan the
-Docker image. A separate workflow scans the full Git history weekly and on
-demand.
 
 ## License
 

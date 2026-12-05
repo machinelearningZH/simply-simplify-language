@@ -1,8 +1,14 @@
-"""Direct offline app contracts complement Streamlit's threaded AppTest coverage."""
+"""Direct offline app contracts complement Streamlit's threaded AppTest coverage.
+
+Streamlit's AppTest runs the script as __main__, whereas mutmut tracks
+_streamlit_app.sprache-vereinfachen; keeping direct function tests here ensures
+mutation testing covers app functions.
+"""
 
 import importlib
 import io
 import json
+import logging
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -128,17 +134,93 @@ def test_invoke_model_missing_reply_returns_generic_failure(
 def test_provider_timeout_is_caught_at_client_boundary(
     app_module: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    complete = Mock(side_effect=TimeoutError("offline timeout"))
+    submitted_text = "SUBMITTED_SENSITIVE_TEXT_12345"
+
+    class ProviderRateLimitError(TimeoutError):
+        status_code = 429
+
+    complete = Mock(side_effect=ProviderRateLimitError(submitted_text))
     monkeypatch.setattr(
         app_module,
         "get_openrouter_client",
         lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
     )
-    assert app_module.invoke_model("Source", next(iter(app_module.MODEL_PARAMETERS))) == (
-        False,
-        "Model response could not be created.",
+    model_id = next(iter(app_module.MODEL_PARAMETERS))
+    with caplog.at_level(logging.ERROR):
+        result = app_module.invoke_model(submitted_text, model_id)
+
+    assert result == (False, "Model response could not be created.")
+    assert len(caplog.records) == 1
+    record = caplog.records[0]
+    assert f"model_id={model_id}" in record.getMessage()
+    assert "error_type=ProviderRateLimitError" in record.getMessage()
+    assert "status_code=429" in record.getMessage()
+    assert record.exc_info is None
+    assert submitted_text not in caplog.text
+
+
+def test_invalid_tagged_response_logs_no_generated_text(
+    app_module: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    generated_draft = "GENERATED_PRIVATE_DRAFT_98765"
+    complete = Mock(
+        return_value=SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=generated_draft))]
+        )
     )
+    monkeypatch.setattr(
+        app_module,
+        "get_openrouter_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
+    )
+    model_id = next(iter(app_module.MODEL_PARAMETERS))
+    with caplog.at_level(logging.ERROR):
+        result = app_module.invoke_model("Source", model_id)
+
+    assert result == (False, "Model response could not be created.")
+    assert len(caplog.records) == 1
+    record = caplog.records[0]
+    assert f"model_id={model_id}" in record.getMessage()
+    assert "error_type=ValueError" in record.getMessage()
+    assert record.exc_info is None
+    assert generated_draft not in caplog.text
+
+
+def test_non_string_provider_content_returns_failure_without_leaking_payload(
+    app_module: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    generated_block = "GENERATED_BLOCK_PRIVATE_42"
+    complete = Mock(
+        return_value=SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=[{"type": "text", "text": generated_block}])
+                )
+            ]
+        )
+    )
+    monkeypatch.setattr(
+        app_module,
+        "get_openrouter_client",
+        lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=complete))),
+    )
+    model_id = next(iter(app_module.MODEL_PARAMETERS))
+    with caplog.at_level(logging.ERROR):
+        result = app_module.invoke_model("Source", model_id)
+
+    assert result == (False, "Model response could not be created.")
+    assert len(caplog.records) == 1
+    record = caplog.records[0]
+    assert f"model_id={model_id}" in record.getMessage()
+    assert "content_type=list" in record.getMessage()
+    assert record.exc_info is None
+    assert generated_block not in caplog.text
 
 
 @pytest.fixture

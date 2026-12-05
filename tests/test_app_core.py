@@ -1,11 +1,13 @@
 import json
 import logging
-import os
 import subprocess
+import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from textwrap import dedent
 from threading import Event
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -13,6 +15,7 @@ import pytest
 from _streamlit_app import app_core
 from _streamlit_app.app_core import (
     ScoreClassification,
+    build_model_registry,
     classify_understandability,
     configure_event_logger,
     create_prompt,
@@ -22,6 +25,7 @@ from _streamlit_app.app_core import (
     get_zix,
     load_understandability_functions,
     model_request_parameters,
+    safe_provider_error_summary,
     start_understandability_loading,
     strip_markdown,
     temperature_request_parameters,
@@ -39,7 +43,9 @@ from _streamlit_app.app_core import (
         (5, ScoreClassification("gut verständlich", "green")),
     ],
 )
-def test_classify_understandability_maps_score_to_band(score, expected):
+def test_classify_understandability_maps_score_to_band(
+    score: float, expected: ScoreClassification
+) -> None:
     assert classify_understandability(score, limit_hard=0, limit_medium=-2) == expected
 
 
@@ -50,7 +56,9 @@ def test_classify_understandability_maps_score_to_band(score, expected):
         (0, 0),
     ],
 )
-def test_classify_understandability_rejects_invalid_thresholds(limit_hard, limit_medium):
+def test_classify_understandability_rejects_invalid_thresholds(
+    limit_hard: float, limit_medium: float
+) -> None:
     with pytest.raises(ValueError, match="limit_medium must be lower than limit_hard"):
         classify_understandability(
             0,
@@ -148,9 +156,95 @@ def test_model_request_parameters_rejects_invalid_provider(provider: object) -> 
 
 
 @pytest.mark.parametrize("temperature", ["0.5", 1, True, None])
-def test_temperature_request_parameters_rejects_invalid_values(temperature):
+def test_temperature_request_parameters_rejects_invalid_values(temperature: object) -> None:
     with pytest.raises(ValueError, match="'default' or a float"):
         temperature_request_parameters(temperature)
+
+
+def test_build_model_registry_validates_unique_names_and_ids() -> None:
+    model_ids, model_params = build_model_registry(
+        [
+            {"name": "Model A", "id": "vendor/a"},
+            {"name": "Model B", "id": "vendor/b", "reasoning_effort": "low"},
+        ]
+    )
+    assert model_ids == {"Model A": "vendor/a", "Model B": "vendor/b"}
+    assert model_params == {
+        "vendor/a": {"extra_body": {"provider": {"sort": "price"}}},
+        "vendor/b": {
+            "extra_body": {
+                "reasoning": {"effort": "low"},
+                "provider": {"sort": "price", "require_parameters": True},
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("models", "error_type", "match"),
+    [
+        ([], ValueError, "non-empty list"),
+        ("invalid", ValueError, "non-empty list"),
+        (["not-a-dict"], TypeError, "mapping"),
+        ([{"id": "vendor/a"}], ValueError, "name"),
+        ([{"name": 123, "id": "vendor/a"}], ValueError, "name"),
+        ([{"name": "", "id": "vendor/a"}], ValueError, "name"),
+        ([{"name": "A"}], ValueError, "id"),
+        ([{"name": "A", "id": 123}], ValueError, "id"),
+        ([{"name": "A", "id": " "}], ValueError, "id"),
+        (
+            [{"name": "Same", "id": "vendor/a"}, {"name": "Same", "id": "vendor/b"}],
+            ValueError,
+            "Duplicate model name",
+        ),
+        (
+            [{"name": "A", "id": "vendor/same"}, {"name": "B", "id": "vendor/same"}],
+            ValueError,
+            "Duplicate model id",
+        ),
+    ],
+)
+def test_build_model_registry_rejects_invalid_or_duplicate_entries(
+    models: object, error_type: type[Exception], match: str
+) -> None:
+    with pytest.raises(error_type, match=match):
+        build_model_registry(models)
+
+
+def test_safe_provider_error_summary_omits_raw_message_and_includes_status() -> None:
+    class StatusError(RuntimeError):
+        status_code = 429
+
+    class ResponseError(RuntimeError):
+        response = SimpleNamespace(status_code=502)
+
+    class BoolStatusError(RuntimeError):
+        status_code = True
+
+    private_text = "CONFIDENTIAL_USER_TEXT"
+    summary_direct = safe_provider_error_summary("vendor/m1", StatusError(private_text))
+    assert summary_direct == (
+        "Model invocation failed for model_id=vendor/m1 error_type=StatusError status_code=429"
+    )
+    assert private_text not in summary_direct
+
+    summary_response = safe_provider_error_summary("vendor/m2", ResponseError(private_text))
+    assert summary_response == (
+        "Model invocation failed for model_id=vendor/m2 error_type=ResponseError status_code=502"
+    )
+    assert private_text not in summary_response
+
+    summary_bool = safe_provider_error_summary("vendor/m3", BoolStatusError(private_text))
+    assert summary_bool == (
+        "Model invocation failed for model_id=vendor/m3 error_type=BoolStatusError"
+    )
+    assert private_text not in summary_bool
+
+    summary_plain = safe_provider_error_summary("vendor/m4", RuntimeError(private_text))
+    assert summary_plain == (
+        "Model invocation failed for model_id=vendor/m4 error_type=RuntimeError"
+    )
+    assert private_text not in summary_plain
 
 
 @pytest.mark.parametrize("analysis", [False, True])
@@ -182,9 +276,11 @@ def test_prompt_preserves_source_and_language_contract(
     )
     assert prompt.endswith(source)
     assert prompt.count(source) == 1
-    assert language in prompt and language in system
+    assert language in prompt
+    assert language in system
     assert level in system
-    assert f"<{tag}>" in prompt and f"<{tag}>" in system
+    assert f"<{tag}>" in prompt
+    assert f"<{tag}>" in system
     assert rule in prompt
     if analysis:
         assert "Satz für Satz" in prompt
@@ -212,7 +308,7 @@ def test_condensing_changes_only_leichte_sprache_rewrites(
         assert (condensed, condensed_system) == (complete, system)
 
 
-def test_strip_markdown_removes_headers_and_emphasis():
+def test_strip_markdown_removes_headers_and_emphasis() -> None:
     text = "# Titel\n## Untertitel\nDies ist **fett** und *kursiv* und __auch__ und _so_."
 
     result = strip_markdown(text)
@@ -233,7 +329,7 @@ def test_strip_markdown_removes_headers_and_emphasis():
         ("## Titel ##   \r\nText", "Titel\r\nText"),
     ],
 )
-def test_strip_markdown_removes_header_markers_at_line_start(text, expected):
+def test_strip_markdown_removes_header_markers_at_line_start(text: str, expected: str) -> None:
     assert strip_markdown(text) == expected
 
 
@@ -245,7 +341,7 @@ def test_strip_markdown_removes_header_markers_at_line_start(text, expected):
         ("### foo ### b", "foo ### b"),
     ],
 )
-def test_strip_markdown_keeps_hashes_belonging_to_header_text(text, expected):
+def test_strip_markdown_keeps_hashes_belonging_to_header_text(text: str, expected: str) -> None:
     assert strip_markdown(text) == expected
 
 
@@ -257,7 +353,7 @@ def test_strip_markdown_keeps_hashes_belonging_to_header_text(text, expected):
         "#Zürich ist schön",
     ],
 )
-def test_strip_markdown_keeps_hash_outside_headers(text):
+def test_strip_markdown_keeps_hash_outside_headers(text: str) -> None:
     assert strip_markdown(text) == text
 
 
@@ -270,11 +366,11 @@ def test_strip_markdown_keeps_hash_outside_headers(text):
         "Liebe Kund*innen und Mitarbeiter_innen",
     ],
 )
-def test_strip_markdown_keeps_literal_underscores_and_asterisks(text):
+def test_strip_markdown_keeps_literal_underscores_and_asterisks(text: str) -> None:
     assert strip_markdown(text) == text
 
 
-def test_strip_markdown_keeps_gender_star_inside_emphasis():
+def test_strip_markdown_keeps_gender_star_inside_emphasis() -> None:
     assert strip_markdown("**Bürger*innen** und *Kund*innen*") == "Bürger*innen und Kund*innen"
 
 
@@ -291,7 +387,7 @@ def test_strip_markdown_keeps_gender_star_inside_emphasis():
         ),
     ],
 )
-def test_strip_markdown_removes_emphasis_across_line_breaks(text, expected):
+def test_strip_markdown_removes_emphasis_across_line_breaks(text: str, expected: str) -> None:
     assert strip_markdown(text) == expected
 
 
@@ -303,7 +399,7 @@ def test_strip_markdown_removes_emphasis_across_line_breaks(text, expected):
         "Erster **Absatz\n  \nZweiter** Absatz.",
     ],
 )
-def test_strip_markdown_keeps_markers_separated_by_blank_line(text):
+def test_strip_markdown_keeps_markers_separated_by_blank_line(text: str) -> None:
     assert strip_markdown(text) == text
 
 
@@ -314,11 +410,11 @@ def test_strip_markdown_keeps_markers_separated_by_blank_line(text):
         ("* Bürger*innen\n* Kund*innen", "* Bürger*innen\n* Kund*innen"),
     ],
 )
-def test_strip_markdown_keeps_star_list_bullets(text, expected):
+def test_strip_markdown_keeps_star_list_bullets(text: str, expected: str) -> None:
     assert strip_markdown(text) == expected
 
 
-def test_strip_markdown_handles_mixed_emphasis_and_literal_markers_in_text():
+def test_strip_markdown_handles_mixed_emphasis_and_literal_markers_in_text() -> None:
     text = dedent("""\
         # Anmeldung
 
@@ -358,6 +454,14 @@ def test_strip_markdown_handles_mixed_emphasis_and_literal_markers_in_text():
 
         Fragen? Unsere Mitarbeiter_innen und Kund*innen-Beratung helfen.
         """)
+
+
+@pytest.mark.parametrize("pattern", ["**a ", "*a ", "_a ", "__a "])
+def test_strip_markdown_stays_fast_on_unmatched_markers(pattern: str) -> None:
+    text = pattern * 500 + "z"
+    started = time.perf_counter()
+    assert strip_markdown(text) == text
+    assert time.perf_counter() - started < 0.5
 
 
 def test_extract_tagged_response_preserves_paragraphs_and_joins_matching_blocks() -> None:
@@ -433,15 +537,14 @@ def test_understandability_load_failure_reaches_public_callers(
 
 
 def test_background_loading_does_not_prevent_process_exit(
-    monkeypatch: pytest.MonkeyPatch, isolated_loader: None
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_loader: None,
+    run_python_subprocess: Callable[[str], subprocess.CompletedProcess[bytes]],
 ) -> None:
     # Record the loader call in this process: mutmut's stats plugin is not
     # initialized in a standalone interpreter. Actual mutant IDs are forwarded.
     monkeypatch.setattr(app_core, "_import_understandability_functions", lambda: (str, str))
     app_core.start_understandability_loading().result(timeout=2)
-    child_env = os.environ.copy()
-    if child_env.get("MUTANT_UNDER_TEST") == "stats":
-        child_env.pop("MUTANT_UNDER_TEST")
     # The worker deliberately never finishes. Process exit is the public daemon
     # behavior; subprocess.run kills and reaps the child if a mutation hangs it.
     script = """
@@ -455,13 +558,7 @@ app_core._import_understandability_functions = load
 app_core.start_understandability_loading()
 assert started.wait(2)
 """
-    completed = subprocess.run(
-        ["uv", "run", "--active", "--offline", "--no-sync", "python", "-c", script],
-        check=False,
-        capture_output=True,
-        timeout=5,
-        env=child_env,
-    )
+    completed = run_python_subprocess(script)
     assert completed.returncode == 0, completed.stderr.decode()
 
 

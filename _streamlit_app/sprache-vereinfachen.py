@@ -7,6 +7,7 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from typing import TYPE_CHECKING, Any, TypedDict
 
 import streamlit as st
 from app_core import (
@@ -14,6 +15,7 @@ from app_core import (
     ResultState,
     app_path,
     build_log_payload,
+    build_model_registry,
     classify_understandability,
     configure_event_logger,
     create_prompt,
@@ -24,10 +26,10 @@ from app_core import (
     get_zix,
     load_project_info,
     load_yaml_config,
-    model_request_parameters,
     repo_path,
     result_models_used,
     rounded_score,
+    safe_provider_error_summary,
     start_understandability_loading,
     strip_markdown,
     temperature_request_parameters,
@@ -35,6 +37,17 @@ from app_core import (
 )
 from dotenv import load_dotenv
 from utils_prompts import SAMPLE_TEXT
+
+if TYPE_CHECKING:
+    from openai import OpenAI
+
+
+class ResultArtifacts(TypedDict):
+    result: ResultState
+    score_target: float | None
+    cefr_target: str | None
+    docx_bytes: bytes
+
 
 st.set_page_config(layout="wide")
 
@@ -49,7 +62,7 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
 
 @st.cache_resource
-def load_config():
+def load_config() -> dict[str, Any]:
     """Load configuration from YAML file."""
     return load_yaml_config(repo_path("config.yaml"))
 
@@ -58,9 +71,8 @@ def load_config():
 config = load_config()
 
 # Create model dictionaries from config
-MODEL_IDS = {model["name"]: model["id"] for model in config["models"]}
+MODEL_IDS, MODEL_PARAMETERS = build_model_registry(config["models"])
 MODEL_NAMES = list(MODEL_IDS.keys())
-MODEL_PARAMETERS = {model["id"]: model_request_parameters(model) for model in config["models"]}
 
 # Get configuration values from config
 TEMPERATURE = config["api"]["temperature"]
@@ -97,28 +109,28 @@ EVENT_LOGGER = configure_event_logger(config["logging"], base_dir=APP_DIR)
 
 
 @st.cache_resource
-def get_project_info():
+def get_project_info() -> str:
     """Get markdown for project information that is shown in the expander section at the top of the app."""
     return load_project_info()
 
 
-def create_project_info(project_info):
+def create_project_info(project_info: str) -> None:
     """Create expander for project info. Add the image in the middle of the content."""
     with st.expander("Detaillierte Informationen zum Projekt"):
-        project_info = project_info.split("ADD_IMAGE_HERE")
-        st.markdown(project_info[0], unsafe_allow_html=True)
+        parts = project_info.split("ADD_IMAGE_HERE")
+        st.markdown(parts[0], unsafe_allow_html=True)
         st.image(str(app_path("zix_scores.jpg")), width="content")
-        st.markdown(project_info[1], unsafe_allow_html=True)
+        st.markdown(parts[1], unsafe_allow_html=True)
 
 
-def get_result_from_response(response):
+def get_result_from_response(response: str) -> str:
     """Extract text between tags from response."""
     tag = "leichtesprache" if leichte_sprache else "einfachesprache"
     return extract_tagged_response(response, tag)
 
 
 @st.cache_resource
-def get_openrouter_client():
+def get_openrouter_client() -> "OpenAI":
     """Create the API client only when the user submits a model request."""
     if not OPENROUTER_API_KEY:
         raise ValueError("OPENROUTER_API_KEY is not set")
@@ -134,10 +146,10 @@ def get_openrouter_client():
 
 
 def invoke_model(
-    text,
-    model_id,
-    analysis=False,
-):
+    text: str,
+    model_id: str,
+    analysis: bool = False,
+) -> tuple[bool, str]:
     """Invoke any model through OpenRouter."""
     openrouter_client = get_openrouter_client()
     final_prompt, system = create_prompt(
@@ -159,21 +171,32 @@ def invoke_model(
             ],
         )
         content = message.choices[0].message.content
-        if content is None:
-            raise ValueError("No content received from API")
+    except Exception as error:  # noqa: BLE001 — catch all provider/SDK errors at UI boundary
+        # Intentional logger.error (not .exception): avoid leaking provider/user text in traces.
+        logger.error("%s", safe_provider_error_summary(model_id, error))  # noqa: TRY400
+        return False, "Model response could not be created."
 
+    if not isinstance(content, str):
+        logger.error(
+            "Model invocation returned non-text content for model_id=%s content_type=%s",
+            model_id,
+            type(content).__name__,
+        )
+        return False, "Model response could not be created."
+
+    try:
         return True, strip_markdown(get_result_from_response(content))
-    except Exception:
-        logger.exception("Model invocation failed for model_id=%s", model_id)
+    except ValueError as error:
+        logger.error("%s", safe_provider_error_summary(model_id, error))  # noqa: TRY400
         return False, "Model response could not be created."
 
 
-def enter_sample_text():
+def enter_sample_text() -> None:
     """Enter sample text into the text input in the left column."""
     st.session_state.key_textinput = SAMPLE_TEXT
 
 
-def get_one_click_results():
+def get_one_click_results() -> tuple[bool, str]:
     with ThreadPoolExecutor(max_workers=len(MODEL_IDS)) as executor:
         futures = {
             name: executor.submit(
@@ -190,7 +213,7 @@ def get_one_click_results():
     return format_one_click_results(responses, score_fn=get_zix, cefr_fn=get_cefr)
 
 
-def build_download_document(result):
+def build_download_document(result: ResultState) -> bytes:
     """Create a downloadable Word document in memory for the given result."""
     from docx import Document
     from docx.shared import Inches, Pt
@@ -266,16 +289,16 @@ def create_download_link(result: ResultState, document_bytes: bytes) -> None:
 
 
 def log_event(
-    text,
-    response,
-    do_analysis,
-    do_simplification,
-    do_one_click,
-    leichte_sprache,
-    model_choice,
-    time_processed,
-    success,
-):
+    text: str,
+    response: str,
+    do_analysis: bool,
+    do_simplification: bool,
+    do_one_click: bool,
+    leichte_sprache: bool,
+    model_choice: str,
+    time_processed: float,
+    success: bool,
+) -> None:
     """Log event."""
     payload = build_log_payload(
         text=text,
@@ -292,9 +315,9 @@ def log_event(
     write_event_log(EVENT_LOGGER, payload)
 
 
-def get_cached_result_artifacts(result):
+def get_cached_result_artifacts(result: ResultState) -> ResultArtifacts:
     """Cache derived target scores and DOCX bytes per ResultState instance."""
-    cache = (
+    cache: ResultArtifacts | None = (
         st.session_state.last_result_artifacts
         if "last_result_artifacts" in st.session_state
         else None
@@ -339,7 +362,7 @@ def render_result(result: ResultState) -> None:
             else:
                 metric_value = rounded_score(score_target)
                 delta = rounded_score(score_target - result.score_source)
-                cefr_target = artifacts["cefr_target"]
+                cefr_target = artifacts["cefr_target"] or ""
                 target_classification = classify_understandability(
                     score_target,
                     limit_hard=LIMIT_HARD,
@@ -424,7 +447,7 @@ with button_cols[2]:
 
 
 @st.fragment
-def render_model_selector():
+def render_model_selector() -> None:
     """Isolate model radio reruns from the full page so switching models is instant."""
     st.radio(
         label="Sprachmodell",

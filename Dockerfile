@@ -21,6 +21,7 @@ WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 
+# If the CI Trivy scan flags fixable Debian CVEs behind the slim base image, upgrade affected packages here.
 RUN apt-get update \
     && apt-get install --only-upgrade -y --no-install-recommends \
         bsdutils \

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from threading import Lock, Thread
+from typing import Any, TypedDict, overload
 
 import yaml
 
@@ -17,7 +18,9 @@ else:  # Streamlit puts the app directory on sys.path.
 
 APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parent
-UnderstandabilityFunctions = tuple[Callable, Callable]
+UnderstandabilityFunctions = tuple[
+    Callable[[str], float | None], Callable[[float | None], str | None]
+]
 _understandability_future: Future[UnderstandabilityFunctions] | None = None
 _understandability_lock = Lock()
 
@@ -33,7 +36,7 @@ def _complete_understandability_load(
 ) -> None:
     try:
         future.set_result(_import_understandability_functions())
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 — forward any import error to awaiting callers
         future.set_exception(error)
 
 
@@ -64,19 +67,27 @@ def get_zix(text: str) -> float | None:
     return score_fn(text)
 
 
+@overload
+def get_cefr(score: float) -> str: ...
+
+
+@overload
+def get_cefr(score: None) -> None: ...
+
+
 def get_cefr(score: float | None) -> str | None:
     """Map a ZIX score to CEFR using the lazily loaded ZIX package."""
     _, cefr_fn = load_understandability_functions()
     return cefr_fn(score)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ScoreClassification:
     label: str
     color: str
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ResultState:
     source_text: str
     response: str
@@ -105,9 +116,67 @@ def repo_path(*parts: str) -> Path:
     return REPO_ROOT.joinpath(*parts)
 
 
-def load_yaml_config(path: Path) -> dict:
+def load_yaml_config(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as file:
         return yaml.safe_load(file)
+
+
+class TemperatureRequestParameters(TypedDict, total=False):
+    temperature: float
+
+
+class ModelRequestParameters(TypedDict):
+    extra_body: dict[str, object]
+
+
+def build_model_registry(
+    models: object,
+) -> tuple[dict[str, str], dict[str, ModelRequestParameters]]:
+    """Validate configured models and return unique name->id and id->request-parameter maps.
+
+    Raises:
+        ValueError: If models are missing, malformed, or contain duplicate names or IDs.
+    """
+    if not isinstance(models, list) or not models:
+        raise ValueError("config.models must be a non-empty list")
+
+    model_ids: dict[str, str] = {}
+    model_parameters: dict[str, ModelRequestParameters] = {}
+    seen_ids: set[str] = set()
+
+    for entry in models:
+        if not isinstance(entry, dict):
+            raise TypeError("Each model entry in config.models must be a mapping")
+        name = entry.get("name")
+        model_id = entry.get("id")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Each model must have a non-empty string 'name'")
+        if not isinstance(model_id, str) or not model_id.strip():
+            raise ValueError("Each model must have a non-empty string 'id'")
+        if name in model_ids:
+            raise ValueError(f"Duplicate model name in config.yaml: {name!r}")
+        if model_id in seen_ids:
+            raise ValueError(f"Duplicate model id in config.yaml: {model_id!r}")
+
+        model_ids[name] = model_id
+        seen_ids.add(model_id)
+        model_parameters[model_id] = model_request_parameters(entry)
+
+    return model_ids, model_parameters
+
+
+def safe_provider_error_summary(model_id: str, error: BaseException) -> str:
+    """Build a log-safe error summary without raw provider payloads or user text."""
+    status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(getattr(error, "response", None), "status_code", None)
+    status_part = (
+        f" status_code={status}" if isinstance(status, int) and not isinstance(status, bool) else ""
+    )
+    return (
+        f"Model invocation failed for model_id={model_id} "
+        f"error_type={type(error).__name__}{status_part}"
+    )
 
 
 def load_project_info(path: Path | None = None) -> str:
@@ -115,7 +184,7 @@ def load_project_info(path: Path | None = None) -> str:
     return project_info_path.read_text(encoding="utf-8")
 
 
-def temperature_request_parameters(temperature: str | float) -> dict[str, float]:
+def temperature_request_parameters(temperature: object) -> TemperatureRequestParameters:
     """Build an optional temperature override for a model request."""
     if temperature == "default":
         return {}
@@ -124,7 +193,7 @@ def temperature_request_parameters(temperature: str | float) -> dict[str, float]
     raise ValueError("api.temperature must be 'default' or a float")
 
 
-def model_request_parameters(model: dict[str, object]) -> dict[str, object]:
+def model_request_parameters(model: dict[str, object]) -> ModelRequestParameters:
     """Build OpenRouter overrides from per-model configuration.
 
     Raises:
@@ -334,7 +403,9 @@ class JSONFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
-def configure_event_logger(logging_config: dict, *, base_dir: Path = APP_DIR) -> logging.Logger:
+def configure_event_logger(
+    logging_config: dict[str, Any], *, base_dir: Path = APP_DIR
+) -> logging.Logger:
     logger = logging.getLogger("simply_simplify_language.events")
 
     for handler in logger.handlers[:]:
