@@ -64,7 +64,7 @@ RULES_LS = """
 - Du darfst Relativsätze mit «der», «die», «das» verwenden.
 - Löse Nebensätze nach folgenden Regeln auf:
     - Kausalsätze (weil, da): Löse Kausalsätze als zwei Hauptsätze mit «deshalb» auf.
-    - Konditionalsätze (wenn, falls): Löse Konditionalsätze als zwei Hauptsätze mit «vielleicht» auf.
+    - Konditionalsätze (wenn, falls): Erhalte immer die Bedingung und ihre Folge. Formuliere einfache Sätze, zum Beispiel mit «wenn … dann». Verwende «vielleicht» niemals als Ersatz für die Bedingung.
     - Finalsätze (damit, dass): Löse Finalsätze als zwei Hauptsätze mit «deshalb» auf.
     - Konzessivsätze (obwohl, obgleich, wenngleich, auch wenn): Löse Konzessivsätze als zwei Hauptsätze mit «trotzdem» auf.
     - Temporalsätze (als, während, bevor, nachdem, sobald, seit): Löse Temporalsätze als einzelne chronologische Sätze auf. Wenn es passt, verknüpfe diese mit «dann».
